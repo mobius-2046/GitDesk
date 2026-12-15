@@ -4,7 +4,7 @@
 
 GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进程中执行，渲染进程只负责界面；写操作按仓库串行、可取消，后台进程崩溃会自动拉起并恢复已打开的仓库。目标是从架构上规避同类客户端常见的界面冻结与整体崩溃。
 
-> 当前版本：**0.1.0（MVP）**。Windows 上已完成构建、单元/集成测试、Playwright E2E 与安装包验证；macOS 仅提供打包配置与本机无法验证的说明。
+> 当前版本：**0.1.0（MVP）**。Windows 上已完成构建、单元/集成测试、Playwright E2E，成功打出 NSIS 安装包与 portable 包，并验证打包后的 `win-unpacked/GitDesk.exe` 可启动进入欢迎页（安装包未签名，NSIS 向导未在自动化环境内做静默安装验证）；macOS 仅提供打包配置，未在 macOS 实机生成产物。
 
 ---
 
@@ -250,7 +250,7 @@ pnpm package:mac   # macOS：release/GitDesk-0.1.0-mac-<arch>.dmg（需在 macOS
 - `files` 只包含构建产物 `out/**` 与 `package.json`，应用以 asar 打包；`npmRebuild: false`。
 - macOS 本地未签名构建可在 yml 中取消注释 `identity: null`；未签名应用首次打开可能被 Gatekeeper 拦截，需要签名的发布流程不在 MVP 内。
 
-Windows 打包结果与实机的 Windows 安装/启动尚未逐一验证时请以实际运行日志为准；macOS 产物未在本次开发环境中生成。
+Windows 实测（2026-12）：`pnpm package:win` 成功产出 `release/GitDesk-Setup-0.1.0.exe`（约 116 MB，未签名）与 `release/GitDesk-Portable-0.1.0.exe`（约 105 MB），`release/win-unpacked/GitDesk.exe` 已通过 Playwright 启动验证（欢迎页可见；本机需 `--no-sandbox`，见故障排查）。NSIS 安装向导的交互式安装未在自动化环境内验证，请在目标机器双击安装确认；macOS 产物未在本次开发环境中生成。
 
 ---
 
@@ -263,6 +263,7 @@ Windows 打包结果与实机的 Windows 安装/启动尚未逐一验证时请�
 | 写操作失败且 stderr 含 `index.lock` | 另一个 git 进程正在运行或上次异常退出；确认没有其它 git 进程后再决定是否手工删除 `.git/index.lock`（应用不会自动删除） |
 | fetch / push 认证失败或卡住 | 终端提示已禁用；配置 credential helper 或 SSH agent / 密钥 |
 | pull 提示无法快进 | 选择「合并」模式，或先手工 rebase/合并 |
+| 打包时下载 NSIS / 7zip 等工具超时（GitHub 不可达） | 先设置环境变量 `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`，再运行 `pnpm package:win` |
 | Electron 启动即退出、无任何日志（部分受限 Windows/CI 环境） | 用 `electron . --no-sandbox` 验证是否为沙箱限制；E2E 已在测试 helper 中加该参数，发布版默认不加 |
 | 最近仓库丢失 | 位于 Electron userData 目录的 `recents.json`；设置了 `GITDESK_USER_DATA` 时位于该目录 |
 | E2E 报权限错误（0x5） | 测试把临时 userData 放在工作区 `.e2e-tmp/` 下；确保该目录可写（已在 `.gitignore` 中忽略） |
