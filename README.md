@@ -4,7 +4,7 @@
 
 GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进程中执行，渲染进程只负责界面；写操作按仓库串行、可取消，后台进程崩溃会自动拉起并恢复已打开的仓库。目标是从架构上规避同类客户端常见的界面冻结与整体崩溃。
 
-> 当前版本：**0.1.0（MVP）**。Windows 上已完成构建、单元/集成测试、Playwright E2E，成功打出 NSIS 安装包与 portable 包，并验证打包后的 `win-unpacked/GitDesk.exe` 可启动进入欢迎页（安装包未签名，NSIS 向导未在自动化环境内做静默安装验证）；macOS 仅提供打包配置，未在 macOS 实机生成产物。
+> 当前版本：**0.1.0（MVP）**。Windows 上已完成构建、单元/集成测试（45 条）、Playwright E2E（3 条）与性能基准；NSIS 安装包与 portable 包已实际验证：向导可完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`），安装后的应用、便携版与 `win-unpacked/GitDesk.exe` 均可正常启动（默认沙箱开启）。安装包未签名，首次运行可能触发 SmartScreen 提示；macOS 仅提供打包配置，未在 macOS 实机生成产物。
 
 ---
 
@@ -130,7 +130,9 @@ node node_modules/electron/install.js
 | `pnpm package:win` | 构建 Windows NSIS 安装包与 portable 包到 `apps/desktop/release/` |
 | `pnpm package:mac` | 构建 macOS DMG（需在 macOS 上执行） |
 
-E2E 测试会通过 `GITDESK_USER_DATA` 使用工作区内的 `.e2e-tmp/` 作为隔离的 userData 目录，并以 `--no-sandbox` 启动测试用 Electron（部分 Windows 环境/CI 中无该参数时 Electron 45 会在创建窗口前崩溃）。发布包不会附加该参数。
+E2E 测试会通过 `GITDESK_USER_DATA` 使用工作区内的 `.e2e-tmp/` 作为隔离的 userData 目录，并在启动参数中加 `--no-sandbox`：如果仓库位于带 Low 完整性标签的目录（例如某些沙箱工作区），Electron 进程会被 Windows 以低完整性运行，沙箱子进程在创建窗口前就会失败（0x80000003）。该参数仅用于测试兜底；发布版在普通目录中保持默认沙箱，见「故障排查」。
+
+> **完整性标签提示（Windows）**：带 Low 完整性标签的目录（例如某些沙箱工作区）会让其中的 exe 继承 Low 标签，Windows 随后以低完整性运行这些进程：Electron 在创建窗口前崩溃（退出码 2147483651，即 0x80000003），NSIS 安装器无法写入 `%LOCALAPPDATA%` 并弹出「GitDesk 无法关闭」。把文件复制到普通目录，或执行 `icacls <目录> /setintegritylevel (OI)(CI)Medium /T` 即可；`pnpm package:win` 结束时会自动对 `release/` 做该修复（`apps/desktop/scripts/relabel-release.mjs`）。
 
 ---
 
@@ -249,8 +251,9 @@ pnpm package:mac   # macOS：release/GitDesk-0.1.0-mac-<arch>.dmg（需在 macOS
 - `pnpm-workspace.yaml` 中的 `overrides: app-builder-lib>@electron/get: 3.1.0`：electron-builder 26.18.0 用到了 `ElectronDownloadCacheMode`（`@electron/get` 3.1.0 才导出），但其声明的范围 `^3.0.0` 让锁文件曾解析到 3.0.0，打包时报 `Cannot read properties of undefined (reading 'ReadWrite')`；升级到 3.1.0 后解决。
 - `files` 只包含构建产物 `out/**` 与 `package.json`，应用以 asar 打包；`npmRebuild: false`。
 - macOS 本地未签名构建可在 yml 中取消注释 `identity: null`；未签名应用首次打开可能被 Gatekeeper 拦截，需要签名的发布流程不在 MVP 内。
+- `package:win` 的最后一步执行 `apps/desktop/scripts/relabel-release.mjs`：在 Windows 上对 `release/` 递归设置 Medium 完整性标签（非 Windows 平台直接跳过），防止从沙箱工作区继承的 Low 标签导致安装包/可执行文件无法运行。
 
-Windows 实测（2026-12）：`pnpm package:win` 成功产出 `release/GitDesk-Setup-0.1.0.exe`（约 116 MB，未签名）与 `release/GitDesk-Portable-0.1.0.exe`（约 105 MB），`release/win-unpacked/GitDesk.exe` 已通过 Playwright 启动验证（欢迎页可见；本机需 `--no-sandbox`，见故障排查）。NSIS 安装向导的交互式安装未在自动化环境内验证，请在目标机器双击安装确认；macOS 产物未在本次开发环境中生成。
+Windows 实测（2026-12，Windows 10.0.26300.0）：`pnpm package:win` 成功产出 `release/GitDesk-Setup-0.1.0.exe`（约 116 MB，未签名）与 `release/GitDesk-Portable-0.1.0.exe`（约 105 MB）。在普通（Medium 完整性）目录下验证：NSIS 向导完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`），安装后的 `GitDesk.exe`、便携版与 `release/win-unpacked/GitDesk.exe` 均可正常启动并保持默认沙箱开启；macOS 产物未在本次开发环境中生成。位于 Low 完整性标签目录中的产物会被 Windows 以低完整性执行，见「故障排查」。
 
 ---
 
@@ -264,7 +267,9 @@ Windows 实测（2026-12）：`pnpm package:win` 成功产出 `release/GitDesk-S
 | fetch / push 认证失败或卡住 | 终端提示已禁用；配置 credential helper 或 SSH agent / 密钥 |
 | pull 提示无法快进 | 选择「合并」模式，或先手工 rebase/合并 |
 | 打包时下载 NSIS / 7zip 等工具超时（GitHub 不可达） | 先设置环境变量 `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`，再运行 `pnpm package:win` |
-| Electron 启动即退出、无任何日志（部分受限 Windows/CI 环境） | 用 `electron . --no-sandbox` 验证是否为沙箱限制；E2E 已在测试 helper 中加该参数，发布版默认不加 |
+| Electron 启动即退出、无任何日志（退出码 2147483651 / 0x80000003） | 运行 `icacls <exe>`，若显示 `Mandatory Label\Low`，说明文件继承自 Low 完整性目录：复制到普通目录，或执行 `icacls <目录> /setintegritylevel (OI)(CI)Medium /T`。发布包默认不需要 `--no-sandbox` |
+| NSIS 安装过程中提示「GitDesk 无法关闭，请手动关闭它」且安装目录没有生成 | 同上：安装包继承了 Low 完整性标签，无法写入 `%LOCALAPPDATA%\Programs`；对安装包所在目录做 Medium 标签修复后重试 |
+| 双击安装包提示「Windows 已保护你的电脑」 | 安装包未签名（无证书），选择「更多信息 → 仍要运行」即可 |
 | 最近仓库丢失 | 位于 Electron userData 目录的 `recents.json`；设置了 `GITDESK_USER_DATA` 时位于该目录 |
 | E2E 报权限错误（0x5） | 测试把临时 userData 放在工作区 `.e2e-tmp/` 下；确保该目录可写（已在 `.gitignore` 中忽略） |
 
