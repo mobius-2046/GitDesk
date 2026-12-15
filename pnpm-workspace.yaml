@@ -1,0 +1,25 @@
+packages:
+  - packages/*
+  - apps/*
+
+# pnpm 11 blocks dependency install scripts unless allowed explicitly.
+# electron: downloads the runtime binary.
+# esbuild: selects its native binary.
+# electron-winstaller: Windows packaging helper used by electron-builder.
+allowBuilds:
+  electron: true
+  esbuild: true
+  electron-winstaller: true
+
+# electron-builder 26.18.0 uses ElectronDownloadCacheMode, which @electron/get
+# added in 3.1.0, but its declared range "^3.0.0" let the lockfile resolve
+# 3.0.0 (packaging then fails with "Cannot read properties of undefined
+# (reading 'ReadWrite')"). Pin the 3.x dependency to 3.1.0.
+overrides:
+  app-builder-lib>@electron/get: 3.1.0
+
+minimumReleaseAgeExclude:
+  - '@tanstack/react-virtual@3.15.0'
+  - '@tanstack/virtual-core@3.21.0'
+  - '@types/react@19.3.4'
+  - vite@8.4.3

@@ -1,0 +1,22 @@
+{
+  "name": "gitdesk-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GitDesk — a fast, crash-resistant desktop Git client (Electron + TypeScript + React)",
+  "scripts": {
+    "dev": "pnpm --filter @gitdesk/desktop dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @gitdesk/git-core test && node scripts/check-core-deps.mjs",
+    "test:unit": "pnpm --filter @gitdesk/git-core test:unit",
+    "test:integration": "pnpm --filter @gitdesk/git-core test:integration",
+    "test:e2e": "pnpm --filter @gitdesk/desktop test:e2e",
+    "bench": "pnpm --filter @gitdesk/git-core bench",
+    "soak": "pnpm --filter @gitdesk/git-core soak",
+    "package:win": "pnpm --filter @gitdesk/desktop package:win",
+    "package:mac": "pnpm --filter @gitdesk/desktop package:mac"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,123 @@
+import {
+  selectCommitFile,
+  setError,
+  useAppStore,
+} from '../stores/appStore';
+import { formatDateTime } from '../utils';
+import { DiffView } from './DiffView';
+
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Clipboard may be unavailable in a sandboxed renderer; non-fatal.
+  }
+}
+
+/**
+ * Right-hand pane: commit metadata + changed-file list for a selected commit,
+ * or the diff header for a working-tree file, followed by the diff viewer.
+ */
+export function DetailPane({ repoRoot }: { repoRoot: string }): React.JSX.Element {
+  const target = useAppStore((s) => s.diffTarget);
+  const diff = useAppStore((s) => s.diff);
+  const diffLoading = useAppStore((s) => s.diffLoading);
+  const diffError = useAppStore((s) => s.diffError);
+  const detail = useAppStore((s) => s.commitDetail);
+  const commitLoading = useAppStore((s) => s.commitLoading);
+  const selectedCommitHash = useAppStore((s) => s.selectedCommitHash);
+
+  const openInEditor = (): void => {
+    if (!target || target.kind !== 'working') return;
+    void window.gitdesk
+      .invoke('openInEditor', { path: `${repoRoot}/${target.path}` })
+      .catch((err: unknown) => {
+        setError('无法打开文件', err instanceof Error ? err.message : String(err));
+      });
+  };
+
+  if (!target && !detail && !commitLoading && !selectedCommitHash) {
+    return (
+      <div className="detail-pane">
+        <div className="empty-state">选择左侧的提交或文件，在此查看提交信息与文件差异。</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="detail-pane">
+      {commitLoading && <div className="list-loading">正在读取提交详情…</div>}
+      {detail && (
+        <div className="commit-detail">
+          <div className="commit-title">{detail.subject}</div>
+          <div className="commit-meta">
+            <span>{detail.author}</span>
+            <span>{formatDateTime(detail.timestamp)}</span>
+            <span className="mono" title={detail.hash}>
+              {detail.hash.slice(0, 10)}
+            </span>
+            {detail.parents.length > 1 && <span className="merge-badge">合并提交</span>}
+            <button className="link-btn" onClick={() => void copyText(detail.hash)}>
+              复制哈希
+            </button>
+          </div>
+          {detail.files.length > 0 ? (
+            <div className="commit-files">
+              {detail.files.map((f) => (
+                <button
+                  key={f.path}
+                  className={`commit-file ${
+                    target?.kind === 'commit' && target.path === f.path ? 'selected' : ''
+                  }`}
+                  title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+                  onClick={() => void selectCommitFile(detail.hash, f.path)}
+                >
+                  <span className={`file-code code-${f.status}`}>{f.status}</span>
+                  <span className="commit-file-name">{f.path}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="empty-hint small">该提交没有文件变更。</div>
+          )}
+        </div>
+      )}
+      {target && (
+        <>
+          <div className="diff-head">
+            <div className="diff-title">
+              <span className="diff-path" title={target.path}>
+                {target.path}
+              </span>
+              {target.kind === 'working' && (
+                <span className={`diff-tag ${target.staged ? 'staged' : ''}`}>
+                  {target.staged ? '已暂存' : '未暂存'}
+                </span>
+              )}
+              {target.kind === 'commit' && (
+                <span className="diff-tag">提交 {target.hash.slice(0, 8)}</span>
+              )}
+            </div>
+            {target.kind === 'working' && (
+              <button
+                className="btn small"
+                onClick={openInEditor}
+                title="用系统默认程序打开工作区文件"
+              >
+                打开文件
+              </button>
+            )}
+          </div>
+          <div className="diff-body">
+            {diffLoading && <div className="list-loading">正在加载差异…</div>}
+            {!diffLoading && diffError && <div className="diff-error">{diffError}</div>}
+            {!diffLoading && !diffError && diff && <DiffView diff={diff} />}
+            {!diffLoading && !diffError && !diff && (
+              <div className="empty-state small">没有差异可显示。</div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

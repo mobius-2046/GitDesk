@@ -1,0 +1,26 @@
+{
+  "name": "@gitdesk/git-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "UI-agnostic Git engine for GitDesk. Spawns the system git CLI and returns typed, structured results. No Electron or React dependency.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "bench": "tsx bench/bench.ts",
+    "soak": "tsx bench/soak.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}

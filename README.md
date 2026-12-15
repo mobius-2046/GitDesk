@@ -1,93 +1,274 @@
 # GitDesk
 
+一个专注于「稳定、不卡死」的桌面 Git 客户端（类 SourceTree），基于 **Electron + TypeScript + React** 构建。
 
+GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进程中执行，渲染进程只负责界面；写操作按仓库串行、可取消，后台进程崩溃会自动拉起并恢复已打开的仓库。目标是从架构上规避同类客户端常见的界面冻结与整体崩溃。
 
-## Getting started
+> 当前版本：**0.1.0（MVP）**。Windows 上已完成构建、单元/集成测试、Playwright E2E 与安装包验证；macOS 仅提供打包配置与本机无法验证的说明。
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+---
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## 功能
 
-## Add your files
+- **仓库**：打开本地仓库（目录选择对话框）、最近仓库列表持久化（`userData/recents.json`，最多 12 条）、手动刷新。
+- **变更**：基于 `git status --porcelain=v2 -z` 的解析（含重命名、未跟踪、冲突文件）；文件级暂存 / 取消暂存 / 全部暂存；提交与 amend；统一 diff 查看（行号、增删着色、重命名提示、二进制占位、超长提示）；用系统默认程序打开文件。
+- **历史**：提交图（lane 布局，绘制分叉/合并连线）、每页 500 条的分页加载（引擎缓存上限 5000 条）、引用标签（HEAD / 本地分支 / 远程分支 / tag）、提交详情与单文件 diff。
+- **分支**：本地分支列表、切换、新建并切换、删除（非强制；未合并分支由 git 拒绝，错误显示在错误条中）。
+- **远程**：Fetch（`--all --prune`）、Pull（仅快进 / 合并两种模式）、Push（无 upstream 时确认后 `-u origin <branch>`）；进度实时显示，可取消。
+- **自动刷新**：监听工作区（300ms 防抖，写操作进行期间暂停），并保留手动刷新；深浅色随系统；中文界面。
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+### 不在 MVP 范围内
+
+行级 / hunk 暂存、交互式 rebase、stash、冲突解决 UI、子模块与 worktree 管理、Git LFS 界面、内置凭据输入、force push、多仓库标签页、自动更新、代码签名与公证、自定义应用图标（目前为 Electron 默认图标）。Linux 未提供构建脚本。
+
+---
+
+## 架构
 
 ```
-cd existing_repo
-git remote add origin http://192.168.93.11:8999/wuwei/GitDesk.git
-git branch -M main
-git push -uf origin main
+┌────────────────────────────────────┐
+│ Renderer — React + Zustand         │  只做渲染与交互
+└───────────────┬────────────────────┘
+                │ window.gitdesk.invoke / onEvent（contextBridge）
+┌───────────────▼────────────────────┐
+│ Main — Electron 主进程             │  窗口、单实例、菜单、最近仓库、对话框
+└───────────────┬────────────────────┘
+                │ message 通道（请求 / 响应 / 事件）
+┌───────────────▼────────────────────┐
+│ Worker — utilityProcess            │  薄桥接：把消息交给 @gitdesk/git-core
+└───────────────┬────────────────────┘
+                │ spawn（参数数组，不经过 shell）
+┌───────────────▼────────────────────┐
+│ 系统 git CLI（>= 2.30）            │
+└────────────────────────────────────┘
 ```
 
-## Integrate with your tools
+- **`packages/git-core`** 不依赖 Electron 或 React，是可独立复用的 Git 引擎：请求 / 响应加事件回调，没有界面与传输层假设。Worker 只是它的一个适配器（`apps/desktop/src/worker/index.ts`），后续也可以被 DSH 插件或其他宿主直接调用。
+- **主进程** 负责窗口、菜单、系统对话框、最近仓库，以及托管 Worker（崩溃后按退避策略自动重启；重启后重新打开之前打开的仓库，并通知界面刷新）。
+- **渲染进程** 启用 `contextIsolation` 与 `sandbox`，禁用 `nodeIntegration`，只通过 preload 暴露的 `window.gitdesk` 通信。
 
-- [ ] [Set up project integrations](http://192.168.93.11:8999/wuwei/GitDesk/-/settings/integrations)
+### 目录结构
 
-## Collaborate with your team
+```
+gitdesk/
+├─ apps/desktop/
+│  ├─ src/main/          Electron 主进程（窗口、单实例、菜单、最近仓库、worker 托管）
+│  ├─ src/preload/       contextBridge 暴露 window.gitdesk
+│  ├─ src/worker/        utilityProcess 入口（IPC ⇄ git-core）
+│  ├─ src/renderer/      React + Zustand 界面
+│  ├─ src/shared/        IPC 共享类型
+│  ├─ tests/e2e/         Playwright Electron 端到端测试
+│  ├─ electron-builder.yml
+│  └─ electron.vite.config.ts
+├─ packages/git-core/
+│  ├─ src/               engine / gitProcess / parsers / graphLayout / watcher / repoState
+│  ├─ tests/             45 个单元与集成测试
+│  └─ bench/             基准仓库生成、性能基准、内存 soak
+├─ scripts/check-core-deps.mjs   校验 git-core 不引用 Electron / React
+└─ pnpm-workspace.yaml
+```
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+---
 
-## Test and Deploy
+## 环境要求
 
-Use the built-in continuous integration in GitLab.
+- **Node.js** >= 20（开发环境为 Node 26.4）
+- **pnpm** 11.x（`pnpm-workspace.yaml` 使用 pnpm 11 的 `allowBuilds` 放行 electron 等安装脚本；旧版 pnpm 可能不识别该字段）
+- **git** >= 2.30（使用系统安装的版本；可用环境变量 `GITDESK_GIT` 指定可执行文件路径）
+- **系统**：Windows 10+ x64，或 macOS（x64 / arm64；仅配置，未实机验证）
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+可选环境变量：
 
-***
+| 变量 | 作用 |
+|---|---|
+| `GITDESK_GIT` | 指定 git 可执行文件（默认 `git`，从 PATH 查找） |
+| `GITDESK_USER_DATA` | 覆盖 Electron `userData` 目录（E2E 测试用来隔离配置；便携部署时也可用） |
 
-# Editing this README
+---
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+## 快速开始
 
-## Suggestions for a good README
+```powershell
+cd gitdesk
+pnpm install
+pnpm dev
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+`pnpm install` 会下载 Electron 二进制。网络受限时可先设置镜像：
 
-## Name
-Choose a self-explaining name for your project.
+```powershell
+$env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
+pnpm install
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+如果 `pnpm install` 成功但 `apps/desktop/node_modules/electron/dist/electron.exe`（macOS 为 `Electron.app`）不存在，说明 Electron 的安装脚本没有完成，可手动执行：
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+```powershell
+cd apps/desktop
+node node_modules/electron/install.js
+```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+若该脚本因网络失败，可手动下载对应平台的 `electron-v<version>-<platform>-<arch>.zip` 解压到 `node_modules/electron/dist`，并把可执行文件名写入 `node_modules/electron/path.txt`（Windows 为 `electron.exe`）。
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+---
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+## 常用命令
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+在 `gitdesk/` 目录（workspace 根）执行：
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+| 命令 | 作用 |
+|---|---|
+| `pnpm dev` | 构建 git-core 并以开发模式启动 Electron（electron-vite） |
+| `pnpm build` | 构建所有 workspace 包（git-core 的 `dist/` 与 desktop 的 `out/`） |
+| `pnpm typecheck` | 对所有包做 TypeScript 严格类型检查 |
+| `pnpm test` | git-core 全部单元/集成测试 + 校验 git-core 不依赖 Electron/React |
+| `pnpm test:unit` | 仅单元测试 |
+| `pnpm test:integration` | 仅集成测试（真实 git 仓库、bare remote、文件监听） |
+| `pnpm test:e2e` | 构建 desktop 后用 Playwright 驱动 Electron 跑端到端测试（3 条） |
+| `pnpm bench` | 20k 提交 / 5k 文件基准仓库上的性能基准（首次会先生成仓库，约 16 秒） |
+| `pnpm soak` | 10 分钟内存 soak（`GITDESK_SOAK_MS` 可改时长），超阈值返回非零 |
+| `pnpm package:win` | 构建 Windows NSIS 安装包与 portable 包到 `apps/desktop/release/` |
+| `pnpm package:mac` | 构建 macOS DMG（需在 macOS 上执行） |
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+E2E 测试会通过 `GITDESK_USER_DATA` 使用工作区内的 `.e2e-tmp/` 作为隔离的 userData 目录，并以 `--no-sandbox` 启动测试用 Electron（部分 Windows 环境/CI 中无该参数时 Electron 45 会在创建窗口前崩溃）。发布包不会附加该参数。
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+---
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+## 测试与性能
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+### 测试
 
-## License
-For open source projects, say how it is licensed.
+- `packages/git-core/tests`：**45 个测试**（27 个单元 + 18 个集成），覆盖 porcelain v2 / log / diff / 分支解析、lane 图布局、真实仓库的暂存与提交、amend、分页、取消、Unborn 仓库、分支创建/切换/删除、bare remote 的 push/fetch/pull、目录监听等。
+- `apps/desktop/tests/e2e`：**3 条 E2E**：
+  1. 打开最近仓库 → 查看 diff → 暂存并提交 → amend → 重启后最近仓库仍在（7.0s）
+  2. 新建并切换分支 → 提交 → 删除未合并分支被拒绝 → 删除已合并分支成功（12.0s）
+  3. 杀掉 git worker 进程 → 自动重启并恢复仓库 → 继续提交成功（5.2s）
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+### 性能基准（本机实测）
+
+基准仓库：20,000 次提交、5,000 个文件、50 个已修改文件、100 个未跟踪文件。
+
+| 指标 | 预算 | 实测 |
+|---|---|---|
+| openRepo（冷启动，含 `git --version`） | 300 ms | **69.4 ms** |
+| getStatus | 400 ms | **102.9 ms** |
+| getLog 首页 500 条 | 300 ms | **160.3 ms** |
+| getLog 下一页 500 条 | 300 ms | **181.3 ms** |
+| getDiff 单文件 | 200 ms | **77.9 ms** |
+| 首次交互（open + status + log） | 1000 ms | **371.9 ms** |
+
+（预算以本机 `bench.ts` 的断言为准；不同机器会有差异。）
+
+性能上做的关键取舍：
+
+- `openRepo` 只调用一次 `rev-parse`（同时取 bare、顶层目录、git 目录），`git --version` 结果按可执行文件缓存。
+- `getLog` 在常见路径下直接从 `.git` 读取 HEAD（loose ref / packed-refs / commondir），省去每页一次 git 进程；日志使用 `--date-order` 保证 lane 图连续，分页用 `--skip` + 引擎侧缓存。
+- `getDiff` 不再先调用整树 `getStatus`，只在 diff 为空时用一次 `ls-files --error-unmatch` 判断未跟踪文件。
+- 未跟踪文件的 diff 由核心在本地合成（`git diff` 不显示未跟踪文件）。
+- diff 解析在核心侧限行（5000 行）限字节（1MB），超出时返回截断标记而不是拖垮界面。
+
+若要验证内存稳定性：`pnpm soak` 默认循环 10 分钟（每秒采样堆与 RSS，比较首尾 10% 均值；堆增长超过 64MB 或 RSS 增长超过 256MB 时失败）。可用 `GITDESK_SOAK_MS=20000 pnpm soak` 做短时冒烟。
+
+---
+
+## git-core 接口
+
+`packages/git-core` 的唯一入口是 `createEngine`：
+
+```ts
+import { createEngine } from '@gitdesk/git-core';
+
+const engine = createEngine({
+  gitPath: 'git', // 可选；默认读取 GITDESK_GIT 或 'git'
+  onEvent: (event) => {
+    // { type: 'operation', event: { opId, repoId, kind, phase, progress? } }
+    // { type: 'repo-changed', repoId, hint: 'status' | 'all' }
+  },
+});
+
+const repo = await engine.handle('openRepo', { path: 'C:/work/demo' });
+const status = await engine.handle('getStatus', { repoId: repo.path });
+// dispose 时关闭所有监听与未完成的操作
+engine.dispose();
+```
+
+`repoId` 即仓库根目录的绝对路径。请求参数与返回值均为 JSON 可序列化对象。
+
+### 方法一览
+
+| 类别 | 方法（参数） |
+|---|---|
+| 仓库 | `openRepo({ path })`、`closeRepo({ repoId })`、`refresh({ repoId })` |
+| 读取 | `getStatus({ repoId })`、`getLog({ repoId, cursor?, limit? })`、`getDiff({ repoId, path, staged? })`、`getCommit({ repoId, hash })`、`getCommitDiff({ repoId, hash, path })`、`listBranches({ repoId })` |
+| 写操作 | `stage({ repoId, paths })`、`unstage({ repoId, paths })`、`commit({ repoId, message, amend? })`、`checkout({ repoId, branch })`、`createBranch({ repoId, name, checkout? })`、`deleteBranch({ repoId, name })`、`fetch({ repoId })`、`pull({ repoId, mode: 'ff-only' \| 'merge' })`、`push({ repoId, setUpstream? })` |
+| 控制 | `cancel({ opId })` |
+
+- 写操作按仓库串行执行，**立即**返回 `{ opId }`；结果通过 `operation` 事件给出：`start → progress* → done | error | cancelled`。`progress` 包含百分比（能解析时）和一行原始文本（来自 git 的 `--progress` 输出）；失败事件带 `error` 与 `stderrTail`。
+- `getLog` 返回 `{ commits, nextCursor, hasMore }`：每项包含提交信息、`refs`（解析后的标签）以及该提交对应的一行 `graph`（`lane` 与 `links`，渲染器据此绘制图连线）。`cursor` 是不透明字符串，传回上一页的 `nextCursor` 即可取下一页；`hasMore` 为 `false` 时结束。
+- `getStatus` 返回当前分支/HEAD、detached、upstream、ahead/behind、合并/rebase 进行中状态（`operationInProgress`）与文件列表。
+- 路径参数一律相对仓库根目录，核心内部使用 `--` 分隔并拒绝越界路径做本地文件读取。
+- 引擎不会抑制 `index.lock` 等 git 错误，也不会自动删除锁文件；失败信息原样上送。
+
+---
+
+## 稳定性与安全设计
+
+- **进程隔离**：渲染进程崩溃不会影响主进程与 worker；worker 崩溃由主进程按指数退避（最长 8 秒）重启，并重新打开之前已打开的仓库；客户端收到 `worker-restarted` 后重新拉取状态。
+- **可取消**：取消时在 Windows 上使用 `taskkill /PID <pid> /T /F`，在 POSIX 上先向进程组发 `SIGTERM`、超时后 `SIGKILL`；排队中的操作在开始前检查取消标记。
+- **不阻塞 UI**：所有 git 调用都是异步子进程；读取命令有 60 秒超时；操作日志通过 `readOnly` 运行时的环境变量 `GIT_OPTIONAL_LOCKS=0` 避免刷新索引锁。
+- **参数安全**：所有 git 调用用参数数组传递（不经过 shell）；分支名先经 `git check-ref-format --branch` 校验；提交信息通过 `-m` 传入，不做 shell 拼接。
+- **自动刷新**：`fs.watch(root, { recursive: true })` 300ms 防抖；路径位于 `.git` 下时发送 `hint: 'all'`，否则 `hint: 'status'`；写操作进行期间暂停派发，完成后主动发送 `all`。监听不可用（平台不支持或权限问题）时静默降级为手动/操作后刷新。
+- **安全边界**：渲染进程不开 Node 集成，preload 仅暴露 `invoke` 与 `onEvent`；主进程只接受字符串方法名与对象参数，并按预定义方法分发（不会执行任意命令）；外部编辑器打开走 `shell.openPath`。
+- **凭据**：不收集、不保存任何凭据；需要认证时由系统 git 的 credential helper 或 SSH agent 处理（终端提示被 `GIT_TERMINAL_PROMPT=0` 禁用，以便失败而不是挂起）。
+
+---
+
+## 已知限制与行为约定
+
+- 只支持**非裸仓库**（打开裸仓库会报错）；支持尚无提交的仓库（空历史 + 未跟踪文件，可直接首次提交）。
+- 仓库路径可以是仓库的子目录，打开时会解析到顶层目录；最近仓库记录的是顶层路径。
+- 处于 **merge / rebase 进行中** 时界面显示只读提示并阻止提交；其它写操作若被 git 拒绝，会把原始错误展示出来。
+- 暂存/取消暂存是文件级的；不支持只暂存部分 hunk。
+- 超长 diff（5000 行 / 1MB）会被截断并提示；二进制文件显示占位提示。
+- 不支持强制删除分支、强制推送、rebase 流程 UI、reflog 浏览与标签管理。
+- 删除未合并分支时，git 返回非零退出码，界面在错误条中显示（含 stderr 末尾）；这是预期行为。
+- 应用没有配置自定义图标与代码签名。
+
+---
+
+## 打包
+
+```powershell
+pnpm package:win   # Windows：release/GitDesk-Setup-0.1.0.exe + release/GitDesk-Portable-0.1.0.exe
+pnpm package:mac   # macOS：release/GitDesk-0.1.0-mac-<arch>.dmg（需在 macOS 上运行）
+```
+
+配置见 `apps/desktop/electron-builder.yml`：
+
+- `electronDist: node_modules/electron/dist`：直接打包 `electron` 依赖已经下载到本地的发行目录，跳过 electron-builder 的二次下载。
+- `pnpm-workspace.yaml` 中的 `overrides: app-builder-lib>@electron/get: 3.1.0`：electron-builder 26.18.0 用到了 `ElectronDownloadCacheMode`（`@electron/get` 3.1.0 才导出），但其声明的范围 `^3.0.0` 让锁文件曾解析到 3.0.0，打包时报 `Cannot read properties of undefined (reading 'ReadWrite')`；升级到 3.1.0 后解决。
+- `files` 只包含构建产物 `out/**` 与 `package.json`，应用以 asar 打包；`npmRebuild: false`。
+- macOS 本地未签名构建可在 yml 中取消注释 `identity: null`；未签名应用首次打开可能被 Gatekeeper 拦截，需要签名的发布流程不在 MVP 内。
+
+Windows 打包结果与实机的 Windows 安装/启动尚未逐一验证时请以实际运行日志为准；macOS 产物未在本次开发环境中生成。
+
+---
+
+## 故障排查
+
+| 现象 | 处理 |
+|---|---|
+| 打开仓库提示「需要 git 2.30 或更高版本」或找不到 git | 安装 git 并确保在 PATH 中，或设置 `GITDESK_GIT` 指向可执行文件 |
+| 提示「该文件夹不是 Git 仓库」 | 确认选择的是工作区目录（或其子目录），而不是父目录；裸仓库不支持 |
+| 写操作失败且 stderr 含 `index.lock` | 另一个 git 进程正在运行或上次异常退出；确认没有其它 git 进程后再决定是否手工删除 `.git/index.lock`（应用不会自动删除） |
+| fetch / push 认证失败或卡住 | 终端提示已禁用；配置 credential helper 或 SSH agent / 密钥 |
+| pull 提示无法快进 | 选择「合并」模式，或先手工 rebase/合并 |
+| Electron 启动即退出、无任何日志（部分受限 Windows/CI 环境） | 用 `electron . --no-sandbox` 验证是否为沙箱限制；E2E 已在测试 helper 中加该参数，发布版默认不加 |
+| 最近仓库丢失 | 位于 Electron userData 目录的 `recents.json`；设置了 `GITDESK_USER_DATA` 时位于该目录 |
+| E2E 报权限错误（0x5） | 测试把临时 userData 放在工作区 `.e2e-tmp/` 下；确保该目录可写（已在 `.gitignore` 中忽略） |
+
+---
+
+## 许可
+
+本仓库暂未添加开源许可证文件（未指定许可）。

@@ -1,0 +1,40 @@
+appId: com.gitdesk.app
+productName: GitDesk
+copyright: Copyright © 2026 GitDesk
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+asar: true
+npmRebuild: false
+# Reuse the Electron distribution already downloaded by the `electron`
+# devDependency instead of fetching it a second time. electron-builder 26.18.0
+# also needs @electron/get >= 3.1.0 (ElectronDownloadCacheMode) for its other
+# tool downloads; that pin lives in `overrides` in pnpm-workspace.yaml.
+electronDist: node_modules/electron/dist
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  artifactName: ${productName}-Setup-${version}.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: GitDesk
+portable:
+  artifactName: ${productName}-Portable-${version}.${ext}
+mac:
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  category: public.app-category.developer-tools
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  # Unsigned local builds: uncomment the next line (no Developer ID needed).
+  # identity: null
