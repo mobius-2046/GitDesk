@@ -402,6 +402,21 @@ button:disabled {
   font-size: 12px;
   line-height: 1.55;
 }
+.op-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.op-banner-text {
+  flex: 1;
+  min-width: 0;
+}
+.op-banner-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
 
 .main {
   flex: 1;
@@ -1056,6 +1071,69 @@ button:disabled {
   color: var(--red);
   white-space: pre-wrap;
   line-height: 1.5;
+}
+
+/* ------------------------------------------------------------- conflicts */
+
+.diff-tag.conflict {
+  color: var(--red);
+  border-color: rgba(248, 81, 73, 0.45);
+}
+.conflict-file-row .file-name {
+  font-weight: 600;
+}
+.conflict-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.conflict-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+.conflict-actions-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.conflict-line {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: pre;
+  position: absolute;
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  padding-right: 12px;
+}
+.conflict-line-marker {
+  background: rgba(210, 153, 34, 0.18);
+  color: var(--yellow);
+  font-weight: 600;
+}
+.conflict-line-ours {
+  background: rgba(56, 139, 253, 0.1);
+}
+.conflict-line-theirs {
+  background: rgba(163, 113, 247, 0.1);
+}
+.conflict-line-base {
+  background: var(--bg-elev);
+  color: var(--text-muted);
+}
+.conflict-text {
+  white-space: pre;
 }
 
 /* ------------------------------------------------------------------ welcome */

@@ -1,5 +1,6 @@
 import {
   commitChanges,
+  selectConflictFile,
   selectWorkingFile,
   setAmend,
   setCommitMessage,
@@ -15,7 +16,8 @@ import { operationLabel } from '../utils';
  * A file with both staged and unstaged changes appears in both groups (the
  * checkbox always acts on the group it belongs to). All mutations are
  * disabled while an operation runs or while a merge/rebase is in progress;
- * "提交" requires a non-empty message and either staged files or amend.
+ * conflicted files appear in their own group and are resolved in the detail
+ * pane. "提交" requires a non-empty message and either staged files or amend.
  */
 export function ChangesView({ blocked }: { blocked: boolean }): React.JSX.Element | null {
   const tab = useActiveTab();
@@ -23,12 +25,14 @@ export function ChangesView({ blocked }: { blocked: boolean }): React.JSX.Elemen
   const { status, op, commitMessage, amend, diffTarget } = tab;
   const busy = !!op || blocked;
   const files = status?.files ?? [];
-  const staged = files.filter((f) => f.staged);
-  const unstaged = files.filter((f) => f.unstaged || f.untracked);
+  const conflicted = files.filter((f) => f.conflicted);
+  const staged = files.filter((f) => f.staged && !f.conflicted);
+  const unstaged = files.filter((f) => !f.conflicted && (f.unstaged || f.untracked));
   const selectedKey =
     diffTarget?.kind === 'working'
       ? `${diffTarget.staged ? 's' : 'w'}:${diffTarget.path}`
       : null;
+  const selectedConflict = diffTarget?.kind === 'conflict' ? diffTarget.path : null;
   const canCommit =
     !busy && commitMessage.trim().length > 0 && (staged.length > 0 || amend);
   const onCommit = (): void => {
@@ -40,8 +44,38 @@ export function ChangesView({ blocked }: { blocked: boolean }): React.JSX.Elemen
       <div className="changes-scroll">
         {status?.operationInProgress && (
           <div className="changes-note">
-            仓库正处于 {operationLabel(status.operationInProgress)} 状态，暂存与提交已禁用。
+            仓库正处于 {operationLabel(status.operationInProgress)} 状态：
+            {conflicted.length > 0
+              ? '请先解决下方列出的冲突，再在上方横幅继续或中止操作。'
+              : '没有未解决的冲突，可在上方横幅继续或中止操作。'}
+            暂存与提交暂时禁用。
           </div>
+        )}
+        {conflicted.length > 0 && (
+          <section className="file-section">
+            <div className="section-head">
+              <span>冲突（{conflicted.length}）</span>
+            </div>
+            {conflicted.map((f) => (
+              <div
+                key={`c-${f.path}`}
+                className={`file-row conflict-file-row ${
+                  selectedConflict === f.path ? 'selected' : ''
+                }`}
+              >
+                <span className="file-code code-U" title="未解决的冲突">
+                  !
+                </span>
+                <button
+                  className="file-name"
+                  title={`${f.path}（冲突）`}
+                  onClick={() => void selectConflictFile(f.path)}
+                >
+                  {f.path}
+                </button>
+              </div>
+            ))}
+          </section>
         )}
         <section className="file-section">
           <div className="section-head">
@@ -159,7 +193,7 @@ export function ChangesView({ blocked }: { blocked: boolean }): React.JSX.Elemen
             提交{staged.length > 0 ? ` (${staged.length})` : ''}
           </button>
         </div>
-        {status && staged.length === 0 && !amend && (
+        {status && !status.operationInProgress && staged.length === 0 && !amend && (
           <div className="commit-hint">先勾选文件暂存，再提交。</div>
         )}
         {amend && (

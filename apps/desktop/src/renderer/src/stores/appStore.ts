@@ -26,8 +26,11 @@ import { create } from 'zustand';
 import type {
   BranchInfo,
   CommitDetail,
+  ConflictInfo,
+  ConflictResolution,
   DiffResult,
   GraphCommit,
+  InProgressOperation,
   LogPage,
   OperationEvent,
   OperationKind,
@@ -44,7 +47,8 @@ export type ViewTab = 'history' | 'changes';
 
 export type DiffTarget =
   | { kind: 'working'; path: string; staged: boolean }
-  | { kind: 'commit'; hash: string; path: string };
+  | { kind: 'commit'; hash: string; path: string }
+  | { kind: 'conflict'; path: string };
 
 export interface ActiveOperationUi {
   opId: string;
@@ -82,6 +86,10 @@ export interface TabState {
   diff: DiffResult | null;
   diffLoading: boolean;
   diffError: string | null;
+  /** Working-tree text and index-stage summary for the selected conflict. */
+  conflict: ConflictInfo | null;
+  conflictLoading: boolean;
+  conflictError: string | null;
 }
 
 /** Global shell state: the tab strip, welcome screen and open dialog. */
@@ -147,6 +155,9 @@ function createTabState(repo: RepoInfo): TabState {
     diff: null,
     diffLoading: false,
     diffError: null,
+    conflict: null,
+    conflictLoading: false,
+    conflictError: null,
   };
 }
 
@@ -181,7 +192,7 @@ export function useActiveTab(): TabState | null {
 
 let eventRegistered = false;
 
-type SeqKind = 'status' | 'branches' | 'log' | 'diff' | 'detail';
+type SeqKind = 'status' | 'branches' | 'log' | 'diff' | 'detail' | 'conflict';
 
 /**
  * Per-repository sequence numbers. They are never reset when a repository is
@@ -194,6 +205,7 @@ const seqs: Record<SeqKind, Map<string, number>> = {
   log: new Map(),
   diff: new Map(),
   detail: new Map(),
+  conflict: new Map(),
 };
 
 /** Debounce timers, keyed by repository id. */
@@ -434,7 +446,13 @@ export async function refreshStatus(repoId: string | null = activeRepoId()): Pro
   const seq = nextSeq('status', repoId);
   try {
     const status = await api<StatusReport>('getStatus', { repoId });
-    if (isCurrent('status', repoId, seq)) patchTab(repoId, { status });
+    if (isCurrent('status', repoId, seq)) {
+      patchTab(repoId, { status });
+      // While a conflict file is on screen, keep its markers/content in sync
+      // with external edits and with our own resolve/continue operations.
+      const target = getTab(repoId)?.diffTarget;
+      if (target?.kind === 'conflict') void fetchConflict(repoId, target.path, false);
+    }
   } catch (err) {
     if (isCurrent('status', repoId, seq)) {
       setTabError(repoId, '读取仓库状态失败', errorMessage(err));
@@ -506,6 +524,7 @@ export async function selectCommit(
   if (!repoId || !getTab(repoId)) return;
   const seq = nextSeq('detail', repoId);
   nextSeq('diff', repoId);
+  nextSeq('conflict', repoId);
   patchTab(repoId, {
     selectedCommitHash: hash,
     commitDetail: null,
@@ -514,6 +533,9 @@ export async function selectCommit(
     diff: null,
     diffError: null,
     diffLoading: false,
+    conflict: null,
+    conflictLoading: false,
+    conflictError: null,
     activeTab: 'history',
   });
   try {
@@ -539,11 +561,15 @@ export async function selectCommitFile(
 ): Promise<void> {
   if (!repoId || !getTab(repoId)) return;
   const seq = nextSeq('diff', repoId);
+  nextSeq('conflict', repoId);
   patchTab(repoId, {
     diffTarget: { kind: 'commit', hash, path: filePath },
     diff: null,
     diffLoading: true,
     diffError: null,
+    conflict: null,
+    conflictLoading: false,
+    conflictError: null,
   });
   try {
     const diff = await api<DiffResult>('getCommitDiff', {
@@ -567,11 +593,15 @@ export async function selectWorkingFile(
 ): Promise<void> {
   if (!repoId || !getTab(repoId)) return;
   const seq = nextSeq('diff', repoId);
+  nextSeq('conflict', repoId);
   patchTab(repoId, {
     diffTarget: { kind: 'working', path: filePath, staged },
     diff: null,
     diffLoading: true,
     diffError: null,
+    conflict: null,
+    conflictLoading: false,
+    conflictError: null,
   });
   try {
     const diff = await api<DiffResult>('getDiff', {
@@ -586,6 +616,52 @@ export async function selectWorkingFile(
       patchTab(repoId, { diffLoading: false, diffError: errorMessage(err) });
     }
   }
+}
+
+/**
+ * Fetches the working-tree content and unmerged-stage summary for one path.
+ * Used both when selecting a conflict and silently after status refreshes.
+ */
+async function fetchConflict(
+  repoId: string,
+  filePath: string,
+  showLoading: boolean
+): Promise<void> {
+  if (!getTab(repoId)) return;
+  const seq = nextSeq('conflict', repoId);
+  if (showLoading) {
+    patchTab(repoId, { conflict: null, conflictLoading: true, conflictError: null });
+  }
+  try {
+    const conflict = await api<ConflictInfo>('getConflict', { repoId, path: filePath });
+    if (!isCurrent('conflict', repoId, seq)) return;
+    const cur = getTab(repoId);
+    if (!cur || cur.diffTarget?.kind !== 'conflict' || cur.diffTarget.path !== filePath) return;
+    patchTab(repoId, { conflict, conflictLoading: false, conflictError: null });
+  } catch (err) {
+    if (!isCurrent('conflict', repoId, seq)) return;
+    patchTab(repoId, { conflictLoading: false, conflictError: errorMessage(err) });
+  }
+}
+
+/** Opens one conflicted path in the detail pane (changes tab). */
+export async function selectConflictFile(
+  filePath: string,
+  repoId: string | null = activeRepoId()
+): Promise<void> {
+  if (!repoId || !getTab(repoId)) return;
+  nextSeq('diff', repoId);
+  patchTab(repoId, {
+    diffTarget: { kind: 'conflict', path: filePath },
+    diff: null,
+    diffLoading: false,
+    diffError: null,
+    conflict: null,
+    conflictLoading: true,
+    conflictError: null,
+    activeTab: 'changes',
+  });
+  await fetchConflict(repoId, filePath, true);
 }
 
 // --------------------------------------------------------------- mutations
@@ -705,6 +781,59 @@ export function pushRemote(): void {
   }
 }
 
+/** Resolves the conflict currently shown in the detail pane. */
+export function resolveConflict(resolution: ConflictResolution): void {
+  const state = useAppStore.getState();
+  const repoId = state.activeRepoId;
+  const tab = repoId ? state.tabs[repoId] : null;
+  const target = tab?.diffTarget;
+  if (!repoId || !tab || !target || target.kind !== 'conflict') return;
+  if (resolution !== 'mark-resolved') {
+    const choice =
+      resolution === 'ours'
+        ? '采用 Ours（当前一侧）'
+        : resolution === 'theirs'
+          ? '采用 Theirs（传入一侧）'
+          : '保留双方版本';
+    const ok = window.confirm(
+      `${choice}会覆盖工作区中的 ${target.path}，未保存的修改会丢失。\n继续？`
+    );
+    if (!ok) return;
+  }
+  void invokeOp(repoId, 'resolveConflict', {
+    repoId,
+    path: target.path,
+    resolution,
+  });
+}
+
+/** Continues the in-progress merge/rebase/cherry-pick/revert. */
+export function continueOperation(): void {
+  const repoId = activeRepoId();
+  if (repoId) void invokeOp(repoId, 'continueOperation', { repoId });
+}
+
+/** Aborts the in-progress operation and restores the pre-operation state. */
+export function abortOperation(): void {
+  const state = useAppStore.getState();
+  const repoId = state.activeRepoId;
+  const tab = repoId ? state.tabs[repoId] : null;
+  if (!repoId || !tab) return;
+  const kind = tab.status?.operationInProgress;
+  const names: Record<InProgressOperation, string> = {
+    merge: '合并',
+    rebase: '变基',
+    'cherry-pick': '拣选',
+    revert: '还原',
+  };
+  const name = kind ? names[kind] : '进行中的';
+  const ok = window.confirm(
+    `中止${name}操作？\n已解决的冲突和工作区修改会恢复到操作开始前。`
+  );
+  if (!ok) return;
+  void invokeOp(repoId, 'abortOperation', { repoId });
+}
+
 export function cancelOperation(): void {
   const state = useAppStore.getState();
   const repoId = state.activeRepoId;
@@ -774,6 +903,16 @@ function handleOperationEvent(ev: OperationEvent): void {
       if (ev.kind === 'commit') {
         patch.commitMessage = '';
         patch.amend = false;
+      }
+      if (
+        (ev.kind === 'continue-operation' || ev.kind === 'abort-operation') &&
+        cur.diffTarget?.kind === 'conflict'
+      ) {
+        // The operation is over: its conflict view no longer applies.
+        patch.diffTarget = null;
+        patch.conflict = null;
+        patch.conflictLoading = false;
+        patch.conflictError = null;
       }
       patchTab(ev.repoId, patch);
       // Views refresh via the repo-changed ('all') hint the worker emits when

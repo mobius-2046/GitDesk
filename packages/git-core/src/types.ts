@@ -15,7 +15,10 @@ export type OperationKind =
   | 'delete-branch'
   | 'fetch'
   | 'pull'
-  | 'push';
+  | 'push'
+  | 'resolve-conflict'
+  | 'continue-operation'
+  | 'abort-operation';
 
 /**
  * Pull strategy used by `pull`:
@@ -91,8 +94,36 @@ export interface StatusReport {
   head: HeadInfo;
   upstream?: UpstreamInfo;
   files: FileStatus[];
-  /** Set when a merge/rebase/cherry-pick/revert is in progress (read-only UI). */
+  /** Set when a merge/rebase/cherry-pick/revert is in progress. */
   operationInProgress?: InProgressOperation;
+}
+
+/** How a conflicted path should be resolved by `resolveConflict`. */
+export type ConflictResolution = 'ours' | 'theirs' | 'both' | 'mark-resolved';
+
+/**
+ * Everything the conflict pane needs for one unmerged path.
+ *
+ * `content` is the working-tree file as git left it (usually containing
+ * `<<<<<<<` / `=======` / `>>>>>>>` markers). It is empty for binary files,
+ * missing files and files larger than the read limit.
+ */
+export interface ConflictInfo {
+  path: string;
+  /** True while the index still has unmerged entries for this path. */
+  conflicted: boolean;
+  /** The multi-step operation that is in progress, if any. */
+  operation?: InProgressOperation;
+  /** False when the file was deleted on one side and is absent from the worktree. */
+  exists: boolean;
+  binary: boolean;
+  /** Content was cut at the byte or line limit. */
+  tooLarge: boolean;
+  hasBase: boolean;
+  hasOurs: boolean;
+  hasTheirs: boolean;
+  /** Working-tree text (without the trailing newline); empty when not readable. */
+  content: string;
 }
 
 export type RefKind = 'head' | 'branch' | 'remote' | 'tag' | 'other';

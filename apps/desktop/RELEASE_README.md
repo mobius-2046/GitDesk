@@ -1,15 +1,15 @@
-# GitDesk 0.1.0 发布说明
+# GitDesk 0.2.0 发布说明
 
 GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 SourceTree 的使用习惯），
-当前版本为 **0.1.0（MVP）**，仅支持 Windows（macOS 目前只有打包配置，尚未在 macOS 实机构建验证）。
+当前版本为 **0.2.0**，仅支持 Windows（macOS 目前只有打包配置，尚未在 macOS 实机构建验证）。
 应用本身只依赖系统已安装的 Git，不内置 Git 运行时。
 
 ## 发布内容
 
 | 文件 | 说明 |
 |---|---|
-| `GitDesk-Setup-0.1.0.exe` | NSIS 安装向导（未签名）。可选择安装目录，创建桌面与开始菜单快捷方式 |
-| `GitDesk-Portable-0.1.0.exe` | 便携版（自解压后直接启动，不写入安装目录） |
+| `GitDesk-Setup-0.2.0.exe` | NSIS 安装向导（未签名）。可选择安装目录，创建桌面与开始菜单快捷方式 |
+| `GitDesk-Portable-0.2.0.exe` | 便携版（自解压后直接启动，不写入安装目录） |
 | `win-unpacked\GitDesk.exe` | 免安装的解包目录，可直接运行 |
 | `README.md` | 本文件：使用说明与版本变更记录 |
 
@@ -21,9 +21,9 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 
 ## 安装与启动
 
-1. 双击 `GitDesk-Setup-0.1.0.exe`，按向导选择“为当前用户安装”或“所有用户安装”，默认安装到
+1. 双击 `GitDesk-Setup-0.2.0.exe`，按向导选择“为当前用户安装”或“所有用户安装”，默认安装到
    `%LOCALAPPDATA%\Programs\GitDesk`，完成后可从桌面 / 开始菜单启动 **GitDesk**。
-2. 不想安装时可直接运行 `GitDesk-Portable-0.1.0.exe`，或运行 `win-unpacked\GitDesk.exe`。
+2. 不想安装时可直接运行 `GitDesk-Portable-0.2.0.exe`，或运行 `win-unpacked\GitDesk.exe`。
 3. 安装包未做代码签名，首次运行可能出现 Windows SmartScreen 提示：点击“更多信息”→“仍要运行”。
 4. 本应用为单实例：再次启动只会聚焦已有窗口。
 
@@ -48,6 +48,18 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 - 在提交框输入信息，`Ctrl+Enter` 提交；勾选 amend 可改写上一条提交（会先确认）。
   暂存区为空时也可用 amend 修改上一条提交信息。
 
+### 冲突解决与继续 / 中止操作
+
+- merge / rebase / cherry-pick / revert 遇到冲突时，顶部横幅显示操作名称与未解决冲突数，
+  提交、分支和远程操作暂时禁用。
+- “更改”页把冲突文件单独列在“冲突（n）”分组；点击文件打开冲突面板，内容中的
+  `<<<<<<< / ======= / >>>>>>>` 标记及 Ours / Theirs / 共同祖先区域会以不同颜色显示。
+- 面板提供「采用 Ours」「采用 Theirs」（整文件覆盖，会先确认）、「保留双方」（依据共同祖先做
+  union 合并，仅文本且两侧都存在时可用）和「标记为已解决」（在外部编辑保存后使用）。
+- 全部冲突解决后横幅的「继续<操作>」才可用（仍有冲突时禁用）；「中止<操作>」会恢复操作开始前的
+  工作区和索引（会先确认）。
+- 二进制、特殊文件或超过 1MB / 5000 行的冲突无法自动保留双方，请选择一侧或手动处理后标记为已解决。
+
 ### 历史与分支
 
 - “历史”页显示提交图（泳道与分叉 / 合并连线）、引用标签（HEAD、本地分支、远程分支、tag）、
@@ -64,7 +76,8 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
   - `合并`：`git pull --no-rebase --no-edit`；
   - `变基`：`git pull --rebase`（默认值）。
   所选方式会作为全局偏好记住（保存在应用本地存储中），对后续标签页和应用重启都生效。
-  变基时若工作区有未提交改动或发生冲突，git 会报错并保留现场；此时界面进入只读状态并提示到终端处理。
+  变基时若工作区有未提交改动，git 会报错并保留现场；发生冲突时进入“冲突解决”流程：
+  在“更改”页解决冲突后，可在顶部横幅继续或中止操作。
 - **推送**：无上游时先确认，再以 `git push --set-upstream origin <branch>` 推送；否则执行普通 push。
 - 操作过程中实时显示进度并可取消；后台进程（git worker）崩溃后会自动重启并恢复已打开的仓库。
 
@@ -86,11 +99,11 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 
 ## 已知限制
 
-- 暂不支持：行级 / hunk 暂存、交互式 rebase、stash、冲突解决界面、子模块与 worktree 管理、
+- 暂不支持：行级 / hunk 暂存、交互式 rebase、stash、子模块与 worktree 管理、
   Git LFS 界面、内置凭据输入（依赖 Git 的 credential helper / SSH agent）、force push、
   自动更新、代码签名与公证、自定义应用图标（当前使用 Electron 默认图标）。
-- 合并或 rebase 中途退出应用后，需要按界面横幅提示在终端执行 `git merge --abort` /
-  `git rebase --abort` 或继续完成操作。
+- 合并或 rebase 中途退出应用后，重新打开仓库可在横幅继续或中止操作；也仍可在终端执行
+  `git merge --continue` / `git rebase --continue` 或对应的 `--abort`。
 - Linux 未提供打包脚本。
 
 ## 故障排查
@@ -112,6 +125,24 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 GitDesk 以 Apache License 2.0 开源许可发布（许可证全文见项目仓库根目录 `LICENSE`）。隐私声明见项目仓库 `PRIVACY.md`：应用不收集遥测，仅在用户发起 Git 操作时访问仓库配置的远程。
 
 ## 版本变更记录
+
+### 0.2.0 — 2026-12-16
+
+**功能**
+
+- 冲突解决：merge / rebase / cherry-pick / revert 冲突在“更改”页单独分组；冲突面板按
+  Ours / Theirs / 共同祖先 / 标记着色；支持采用 Ours、采用 Theirs、保留双方（union 合并）
+  与外部编辑后标记为已解决；顶部横幅显示未解决冲突数，并可继续或中止操作。
+- git-core 新增 `getConflict`、`resolveConflict`、`continueOperation`、`abortOperation`；
+  冲突方式与路径均经过校验；二进制/特殊文件或超大冲突拒绝自动保留双方。
+
+**构建与验证**
+
+- 核心单元/集成测试 57 条（27 单元 + 30 集成）通过；Playwright E2E 6 条通过
+  （新增合并冲突采用 Ours 后继续、以及从横幅中止合并两条用例）。
+- 重新打包 Windows 安装包与便携版（0.2.0，未签名）；20,000 次提交 / 5,000 个文件基准仍满足预算。
+- 已实测 `release/win-unpacked/GitDesk.exe` 在 Medium 完整性目录下无参数启动成功（默认沙箱开启）；
+  0.2.0 未重新执行安装向导。
 
 ### 0.1.0 — 2026-12-16（首个发布版本，MVP）
 
@@ -147,4 +178,4 @@ GitDesk 以 Apache License 2.0 开源许可发布（许可证全文见项目仓�
 
 ### 待发布 / 规划中
 
-- 冲突解决界面、stash、行级暂存、交互式 rebase、标签页跨应用重启恢复等。
+- stash、行级暂存、交互式 rebase、标签页跨应用重启恢复等。

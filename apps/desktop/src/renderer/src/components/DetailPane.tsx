@@ -4,6 +4,7 @@ import {
   useActiveTab,
 } from '../stores/appStore';
 import { formatDateTime } from '../utils';
+import { ConflictView } from './ConflictView';
 import { DiffView } from './DiffView';
 
 async function copyText(text: string): Promise<void> {
@@ -16,7 +17,8 @@ async function copyText(text: string): Promise<void> {
 
 /**
  * Right-hand pane: commit metadata + changed-file list for a selected commit,
- * or the diff header for a working-tree file, followed by the diff viewer.
+ * the diff header for a working-tree/commit file, or the conflict resolver,
+ * followed by the matching viewer.
  */
 export function DetailPane({ repoRoot }: { repoRoot: string }): React.JSX.Element | null {
   const tab = useActiveTab();
@@ -24,13 +26,16 @@ export function DetailPane({ repoRoot }: { repoRoot: string }): React.JSX.Elemen
   const diff = tab?.diff ?? null;
   const diffLoading = tab?.diffLoading ?? false;
   const diffError = tab?.diffError ?? null;
+  const conflict = tab?.conflict ?? null;
+  const conflictLoading = tab?.conflictLoading ?? false;
+  const conflictError = tab?.conflictError ?? null;
   const detail = tab?.commitDetail ?? null;
   const commitLoading = tab?.commitLoading ?? false;
   const selectedCommitHash = tab?.selectedCommitHash ?? null;
   const repoId = tab?.repo.repoId ?? null;
 
   const openInEditor = (): void => {
-    if (!target || target.kind !== 'working') return;
+    if (!target || (target.kind !== 'working' && target.kind !== 'conflict')) return;
     void window.gitdesk
       .invoke('openInEditor', { path: `${repoRoot}/${target.path}` })
       .catch((err: unknown) => {
@@ -101,8 +106,11 @@ export function DetailPane({ repoRoot }: { repoRoot: string }): React.JSX.Elemen
               {target.kind === 'commit' && (
                 <span className="diff-tag">提交 {target.hash.slice(0, 8)}</span>
               )}
+              {target.kind === 'conflict' && (
+                <span className="diff-tag conflict">冲突</span>
+              )}
             </div>
-            {target.kind === 'working' && (
+            {(target.kind === 'working' || target.kind === 'conflict') && (
               <button
                 className="btn small"
                 onClick={openInEditor}
@@ -113,11 +121,32 @@ export function DetailPane({ repoRoot }: { repoRoot: string }): React.JSX.Elemen
             )}
           </div>
           <div className="diff-body">
-            {diffLoading && <div className="list-loading">正在加载差异…</div>}
-            {!diffLoading && diffError && <div className="diff-error">{diffError}</div>}
-            {!diffLoading && !diffError && diff && <DiffView diff={diff} />}
-            {!diffLoading && !diffError && !diff && (
-              <div className="empty-state small">没有差异可显示。</div>
+            {target.kind === 'conflict' ? (
+              <>
+                {conflictLoading && (
+                  <div className="list-loading">正在读取冲突文件…</div>
+                )}
+                {!conflictLoading && conflictError && (
+                  <div className="diff-error">{conflictError}</div>
+                )}
+                {!conflictLoading && !conflictError && conflict && (
+                  <ConflictView conflict={conflict} busy={!!tab.op} />
+                )}
+                {!conflictLoading && !conflictError && !conflict && (
+                  <div className="empty-state small">没有冲突信息可显示。</div>
+                )}
+              </>
+            ) : (
+              <>
+                {diffLoading && <div className="list-loading">正在加载差异…</div>}
+                {!diffLoading && diffError && (
+                  <div className="diff-error">{diffError}</div>
+                )}
+                {!diffLoading && !diffError && diff && <DiffView diff={diff} />}
+                {!diffLoading && !diffError && !diff && (
+                  <div className="empty-state small">没有差异可显示。</div>
+                )}
+              </>
             )}
           </div>
         </>

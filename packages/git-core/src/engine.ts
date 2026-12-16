@@ -15,10 +15,13 @@
  *   its caches.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   BranchInfo,
   CommitDetail,
+  ConflictInfo,
+  ConflictResolution,
   DiffHunk,
   DiffLine,
   DiffResult,
@@ -60,6 +63,8 @@ export const MAX_DIFF_LINES = 5000;
 /** Maximum untracked file bytes read for a synthetic "added" diff. */
 export const MAX_DIFF_FILE_BYTES = 1024 * 1024;
 const DIFF_MAX_STDOUT_BYTES = 1.5 * 1024 * 1024;
+const CONFLICT_MAX_BLOB_BYTES = 1024 * 1024;
+const CONFLICT_UNION_MAX_BYTES = CONFLICT_MAX_BLOB_BYTES * 2 + 64 * 1024;
 const READ_TIMEOUT_MS = 60000;
 const MIN_GIT_VERSION = '2.30.0';
 
@@ -80,6 +85,18 @@ interface ActiveOperation {
   controller: AbortController;
   cancelled: boolean;
   started: boolean;
+}
+
+interface UnmergedStages {
+  conflicted: boolean;
+  hasBase: boolean;
+  hasOurs: boolean;
+  hasTheirs: boolean;
+  baseOid?: string;
+  oursOid?: string;
+  theirsOid?: string;
+  oursMode?: string;
+  theirsMode?: string;
 }
 
 interface RepoContext {
@@ -145,6 +162,8 @@ class GitEngineImpl implements GitEngine {
           requireString(params, 'hash'),
           requireString(params, 'path')
         );
+      case 'getConflict':
+        return this.getConflict(requireString(params, 'repoId'), requireString(params, 'path'));
       case 'listBranches':
         return this.listBranches(requireString(params, 'repoId'));
       case 'stage': {
@@ -216,6 +235,29 @@ class GitEngineImpl implements GitEngine {
         const setUpstream = params.setUpstream === true;
         const opId = this.startOperation(ctx, 'push', (op) =>
           this.runPush(ctx, op, setUpstream)
+        );
+        return { opId };
+      }
+      case 'resolveConflict': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const filePath = this.requireRepoPath(ctx.root, requireString(params, 'path'));
+        const resolution = requireConflictResolution(params);
+        const opId = this.startOperation(ctx, 'resolve-conflict', (op) =>
+          this.runResolveConflict(ctx, op, filePath, resolution)
+        );
+        return { opId };
+      }
+      case 'continueOperation': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const opId = this.startOperation(ctx, 'continue-operation', (op) =>
+          this.runContinueOperation(ctx, op)
+        );
+        return { opId };
+      }
+      case 'abortOperation': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const opId = this.startOperation(ctx, 'abort-operation', (op) =>
+          this.runAbortOperation(ctx, op)
         );
         return { opId };
       }
@@ -367,6 +409,88 @@ class GitEngineImpl implements GitEngine {
       { readOnly: true, timeoutMs: READ_TIMEOUT_MS }
     );
     return parseStatusV2(res.stdout, detectOperationInProgress(ctx.gitDir));
+  }
+
+  /**
+   * Returns what the conflict pane needs for one path: whether the index still
+   * has unmerged stages, which stages exist, and the work-tree text with any
+   * conflict markers git left behind.
+   */
+  private async getConflict(repoId: string, rawPath: string): Promise<ConflictInfo> {
+    const ctx = this.requireRepo(repoId);
+    const rel = this.requireRepoPath(ctx.root, rawPath);
+    const stages = await this.readUnmergedStages(ctx, rel);
+    const operation = detectOperationInProgress(ctx.gitDir);
+    const info: ConflictInfo = {
+      path: rel,
+      conflicted: stages.conflicted,
+      exists: false,
+      binary: false,
+      tooLarge: false,
+      hasBase: stages.hasBase,
+      hasOurs: stages.hasOurs,
+      hasTheirs: stages.hasTheirs,
+      content: '',
+    };
+    if (operation) info.operation = operation;
+    // Gitlinks and symlinks are not plain text and cannot be merged as text.
+    if (isSpecialMode(stages.oursMode) || isSpecialMode(stages.theirsMode)) {
+      info.binary = true;
+      return info;
+    }
+    const full = this.fullRepoPath(ctx.root, rel);
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(full);
+    } catch {
+      return info;
+    }
+    if (stat.isSymbolicLink()) {
+      info.exists = true;
+      info.binary = true;
+      return info;
+    }
+    if (!stat.isFile()) return info;
+    this.assertInsideRealRoot(ctx.root, full);
+    info.exists = true;
+    let fd: number | undefined;
+    try {
+      fd = fs.openSync(full, 'r');
+      const readSize = Math.min(stat.size, CONFLICT_MAX_BLOB_BYTES + 1);
+      const buf = Buffer.alloc(readSize);
+      const bytes = fs.readSync(fd, buf, 0, readSize, 0);
+      const data = buf.subarray(0, bytes);
+      const probe = data.subarray(0, Math.min(data.length, 8000));
+      if (probe.includes(0)) {
+        info.binary = true;
+        info.tooLarge = stat.size > CONFLICT_MAX_BLOB_BYTES;
+        return info;
+      }
+      let tooLarge = stat.size > CONFLICT_MAX_BLOB_BYTES;
+      const textBytes =
+        data.length > CONFLICT_MAX_BLOB_BYTES
+          ? data.subarray(0, CONFLICT_MAX_BLOB_BYTES)
+          : data;
+      let lines = textBytes.toString('utf8').split('\n');
+      if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+      if (lines.length > MAX_DIFF_LINES) {
+        lines = lines.slice(0, MAX_DIFF_LINES);
+        tooLarge = true;
+      }
+      info.content = lines.map((line) => line.replace(/\r$/, '')).join('\n');
+      info.tooLarge = tooLarge;
+    } catch {
+      info.content = '';
+    } finally {
+      if (fd !== undefined) {
+        try {
+          fs.closeSync(fd);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    return info;
   }
 
   private async listBranches(repoId: string): Promise<BranchInfo[]> {
@@ -872,6 +996,152 @@ class GitEngineImpl implements GitEngine {
     await this.opRun(ctx, op, args);
   }
 
+  private async runResolveConflict(
+    ctx: RepoContext,
+    op: ActiveOperation,
+    rel: string,
+    resolution: ConflictResolution
+  ): Promise<void> {
+    const stages = await this.readUnmergedStages(ctx, rel);
+    if (!stages.conflicted) throw new GitError(`文件没有未解决的冲突：${rel}`);
+    if (resolution === 'mark-resolved') {
+      await this.opRun(ctx, op, ['add', '--', rel]);
+      return;
+    }
+    if (resolution === 'ours' || resolution === 'theirs') {
+      const hasSide = resolution === 'ours' ? stages.hasOurs : stages.hasTheirs;
+      if (!hasSide) {
+        // The chosen side deleted the file: drop the work-tree copy and every stage.
+        await this.opRun(ctx, op, ['rm', '-f', '--ignore-unmatch', '--', rel]);
+        return;
+      }
+      await this.opRun(ctx, op, ['checkout', `--${resolution}`, '--', rel]);
+      await this.opRun(ctx, op, ['add', '--', rel]);
+      return;
+    }
+    // 'both': keep ours followed by theirs using git's union merge, so the
+    // result never contains conflict markers and needs no manual editing.
+    if (!stages.hasOurs || !stages.hasTheirs || !stages.oursOid || !stages.theirsOid) {
+      throw new GitError('该冲突只有一方存在，无法保留双方版本');
+    }
+    if (isSpecialMode(stages.oursMode) || isSpecialMode(stages.theirsMode)) {
+      throw new GitError('二进制或特殊文件冲突，无法自动保留双方版本');
+    }
+    const [ours, theirs, base] = await Promise.all([
+      this.readConflictBlob(ctx, op, stages.oursOid),
+      this.readConflictBlob(ctx, op, stages.theirsOid),
+      stages.hasBase && stages.baseOid
+        ? this.readConflictBlob(ctx, op, stages.baseOid)
+        : Promise.resolve(''),
+    ]);
+    if (isBinaryText(ours) || isBinaryText(theirs) || isBinaryText(base)) {
+      throw new GitError('二进制文件冲突，无法自动保留双方版本');
+    }
+    const full = this.fullRepoPath(ctx.root, rel);
+    this.assertInsideRealRoot(ctx.root, full);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitdesk-merge-'));
+    let merged: GitRunResult;
+    try {
+      const oursPath = path.join(tmpDir, 'ours');
+      const basePath = path.join(tmpDir, 'base');
+      const theirsPath = path.join(tmpDir, 'theirs');
+      fs.writeFileSync(oursPath, ours, 'utf8');
+      fs.writeFileSync(basePath, base, 'utf8');
+      fs.writeFileSync(theirsPath, theirs, 'utf8');
+      merged = await this.run(
+        ['merge-file', '--union', '-p', oursPath, basePath, theirsPath],
+        ctx.root,
+        {
+          signal: op.controller.signal,
+          timeoutMs: READ_TIMEOUT_MS,
+          maxBytes: CONFLICT_UNION_MAX_BYTES,
+        }
+      );
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+    if (merged.truncated) {
+      throw new GitError('合并后的内容过大，无法保留双方版本；请手动编辑后标记为已解决');
+    }
+    fs.writeFileSync(full, merged.stdout, 'utf8');
+    await this.opRun(ctx, op, ['add', '--', rel]);
+  }
+
+  private async runContinueOperation(ctx: RepoContext, op: ActiveOperation): Promise<void> {
+    const current = detectOperationInProgress(ctx.gitDir);
+    if (!current) throw new GitError('当前没有进行中的合并、变基、拣选或还原操作');
+    const unmerged = await this.run(['ls-files', '-u', '-z'], ctx.root, {
+      readOnly: true,
+      timeoutMs: READ_TIMEOUT_MS,
+      signal: op.controller.signal,
+    });
+    if (unmerged.stdout.length > 0) {
+      throw new GitError('仍有未解决的冲突，请先解决全部冲突');
+    }
+    await this.opRun(ctx, op, inProgressArgs(current, '--continue'));
+  }
+
+  private async runAbortOperation(ctx: RepoContext, op: ActiveOperation): Promise<void> {
+    const current = detectOperationInProgress(ctx.gitDir);
+    if (!current) throw new GitError('当前没有进行中的合并、变基、拣选或还原操作');
+    await this.opRun(ctx, op, inProgressArgs(current, '--abort'));
+  }
+
+  /** Reads the unmerged index stages (1=base, 2=ours, 3=theirs) for one path. */
+  private async readUnmergedStages(ctx: RepoContext, rel: string): Promise<UnmergedStages> {
+    const res = await this.run(['ls-files', '-u', '-z', '--', rel], ctx.root, {
+      readOnly: true,
+      timeoutMs: READ_TIMEOUT_MS,
+    });
+    const stages: UnmergedStages = {
+      conflicted: false,
+      hasBase: false,
+      hasOurs: false,
+      hasTheirs: false,
+    };
+    for (const token of res.stdout.split('\0')) {
+      if (!token) continue;
+      const tab = token.indexOf('\t');
+      if (tab < 0 || token.slice(tab + 1) !== rel) continue;
+      const parts = token.slice(0, tab).split(' ');
+      if (parts.length < 3) continue;
+      const mode = parts[0];
+      const oid = parts[1];
+      const stage = Number(parts[2]);
+      if (stage === 1) {
+        stages.hasBase = true;
+        stages.baseOid = oid;
+      } else if (stage === 2) {
+        stages.hasOurs = true;
+        stages.oursOid = oid;
+        stages.oursMode = mode;
+      } else if (stage === 3) {
+        stages.hasTheirs = true;
+        stages.theirsOid = oid;
+        stages.theirsMode = mode;
+      }
+    }
+    stages.conflicted = stages.hasBase || stages.hasOurs || stages.hasTheirs;
+    return stages;
+  }
+
+  private async readConflictBlob(
+    ctx: RepoContext,
+    op: ActiveOperation,
+    oid: string
+  ): Promise<string> {
+    const res = await this.run(['cat-file', 'blob', oid], ctx.root, {
+      readOnly: true,
+      timeoutMs: READ_TIMEOUT_MS,
+      signal: op.controller.signal,
+      maxBytes: CONFLICT_MAX_BLOB_BYTES,
+    });
+    if (res.truncated) {
+      throw new GitError('文件过大，无法自动保留双方版本；请手动编辑后标记为已解决');
+    }
+    return res.stdout;
+  }
+
   private async hasHead(ctx: RepoContext, op?: ActiveOperation): Promise<boolean> {
     const res = await this.run(
       ['rev-parse', '--verify', '--quiet', 'HEAD'],
@@ -945,6 +1215,50 @@ class GitEngineImpl implements GitEngine {
   }
 
   // -------------------------------------------------------------- plumbing
+
+  /**
+   * Validates a work-tree-relative path supplied by the renderer and returns
+   * it in git's forward-slash form. Anything absolute, parent-escaping or
+   * inside `.git` is rejected before it can reach a git command or fs call.
+   */
+  private requireRepoPath(root: string, raw: string): string {
+    if (!raw || raw.includes('\0')) throw new GitError('非法的文件路径');
+    const unix = process.platform === 'win32' ? raw.replace(/\\/g, '/') : raw;
+    if (unix.startsWith('/') || /^[A-Za-z]:/.test(unix)) {
+      throw new GitError('非法的文件路径');
+    }
+    const normalized = path.posix.normalize(unix);
+    if (normalized === '.' || normalized === '..' || normalized.startsWith('../')) {
+      throw new GitError('非法的文件路径');
+    }
+    const segments = normalized.split('/');
+    if (segments.some((s) => s === '' || s === '.' || s === '..' || s === '.git')) {
+      throw new GitError('非法的文件路径');
+    }
+    const full = path.resolve(root, ...segments);
+    if (!full.startsWith(path.resolve(root) + path.sep)) {
+      throw new GitError('非法的文件路径');
+    }
+    return normalized;
+  }
+
+  private fullRepoPath(root: string, rel: string): string {
+    return path.resolve(root, ...rel.split('/'));
+  }
+
+  /** Refuses a path that resolves (through symlinks) outside the repository. */
+  private assertInsideRealRoot(root: string, full: string): void {
+    try {
+      const realRoot = fs.realpathSync(root);
+      const real = fs.realpathSync(full);
+      if (real !== realRoot && !real.startsWith(realRoot + path.sep)) {
+        throw new GitError('非法的文件路径');
+      }
+    } catch (err) {
+      if (err instanceof GitError) throw err;
+      // Missing files are reported through `exists: false` instead.
+    }
+  }
 
   private run(
     args: string[],
@@ -1115,6 +1429,33 @@ function requirePullMode(params: Params): PullMode {
   if (v === undefined || v === 'ff-only') return 'ff-only';
   if (v === 'merge' || v === 'rebase') return v;
   throw new GitError(`不支持的拉取方式：${String(v)}`);
+}
+
+function requireConflictResolution(params: Params): ConflictResolution {
+  const v = params.resolution;
+  if (v === 'ours' || v === 'theirs' || v === 'both' || v === 'mark-resolved') return v;
+  throw new GitError(`不支持的冲突解决方式：${String(v)}`);
+}
+
+function isRegularFileMode(mode: string | undefined): boolean {
+  return mode === '100644' || mode === '100755';
+}
+
+/** Gitlinks and symlinks cannot be merged or displayed as plain text. */
+function isSpecialMode(mode: string | undefined): boolean {
+  return mode !== undefined && !isRegularFileMode(mode);
+}
+
+function isBinaryText(text: string): boolean {
+  return text.includes('\0');
+}
+
+/** Maps an in-progress multi-step operation to its git subcommand. */
+function inProgressArgs(kind: InProgressOperation, action: '--continue' | '--abort'): string[] {
+  if (kind === 'merge') return ['merge', action];
+  if (kind === 'rebase') return ['rebase', action];
+  if (kind === 'cherry-pick') return ['cherry-pick', action];
+  return ['revert', action];
 }
 
 function requireStringArray(params: Params, key: string): string[] {
