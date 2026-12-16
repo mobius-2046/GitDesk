@@ -4,7 +4,7 @@
 
 GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进程中执行，渲染进程只负责界面；写操作按仓库串行、可取消，后台进程崩溃会自动拉起并恢复已打开的仓库。目标是从架构上规避同类客户端常见的界面冻结与整体崩溃。
 
-> 当前版本：**0.2.0**。Windows 上已完成构建、单元/集成测试（57 条）、Playwright E2E（6 条，含冲突解决与多仓库标签页）与性能基准；0.1.0 已实测 NSIS 向导可完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`），安装后的应用、便携版与 `win-unpacked/GitDesk.exe` 均可正常启动（默认沙箱开启）；0.2.0 验证了打包产出与 `win-unpacked/GitDesk.exe` 无参数启动。安装包未签名，首次运行可能触发 SmartScreen 提示；macOS 仅提供打包配置，未在 macOS 实机生成产物。
+> 当前版本：**0.3.0**。Windows 上已完成构建、单元/集成测试（64 条）、Playwright E2E（8 条，含冲突解决、Stash 与多仓库标签页）与性能基准；0.1.0 已实测 NSIS 向导可完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`），安装后的应用、便携版与 `win-unpacked/GitDesk.exe` 均可正常启动（默认沙箱开启）；0.3.0 验证了打包产出与 `win-unpacked/GitDesk.exe` 无参数启动。安装包未签名，首次运行可能触发 SmartScreen 提示；macOS 仅提供打包配置，未在 macOS 实机生成产物。
 
 ---
 
@@ -13,6 +13,7 @@ GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进�
 - **仓库与标签页**：同时打开多个本地仓库，以标签页切换（「+」或文件菜单“打开仓库…”新增，× 或中键关闭，重复打开同一仓库会聚焦已有标签）；每个标签独立保留导航、选择、diff 与提交草稿，后台标签通过同一后台进程继续监听并刷新（标签上显示未提交更改数）；最近仓库列表持久化（`userData/recents.json`，最多 12 条）、手动刷新。
 - **变更**：基于 `git status --porcelain=v2 -z` 的解析（含重命名、未跟踪、冲突文件）；文件级暂存 / 取消暂存 / 全部暂存；提交与 amend；统一 diff 查看（行号、增删着色、重命名提示、二进制占位、超长提示）；用系统默认程序打开文件。
 - **冲突解决**：merge / rebase / cherry-pick / revert 冲突在“更改”页单独分组；冲突面板按 Ours / Theirs / 共同祖先 / 标记着色；支持采用 Ours、采用 Theirs（整文件，先确认）、保留双方（基于共同祖先的 union 合并，仅文本且两侧都存在时可用）、外部编辑后标记为已解决；顶部横幅显示未解决冲突数并提供「继续 / 中止」操作（仍有冲突时禁用继续）。
+- **Stash**：“Stash” 页签可保存当前修改（可填写说明，可选包含未跟踪文件），列出 `stash@{n}` 的说明、创建分支与时间；每项支持应用（保留条目）、弹出（成功后移除）与删除（先确认）。没有可暂存修改或仓库处于进行中操作时拒绝创建。应用 / 弹出产生冲突时保留 Stash，并在页内提示前往“更改”页按冲突解决流程处理。
 - **历史**：提交图（lane 布局，绘制分叉/合并连线）、每页 500 条的分页加载（引擎缓存上限 5000 条）、引用标签（HEAD / 本地分支 / 远程分支 / tag）、提交详情与单文件 diff。
 - **分支**：本地分支列表、切换、新建并切换、删除（非强制；未合并分支由 git 拒绝，错误显示在错误条中）。
 - **远程**：Fetch（`--all --prune`）、Pull（工具栏可选仅快进 / 合并 / 变基三种方式，分别对应 `--ff-only` / `--no-rebase --no-edit` / `--rebase`；默认变基，选择一次后作为全局偏好保留到后续标签页与应用重启）、Push（无 upstream 时确认后 `-u origin <branch>`）；进度实时显示，可取消。
@@ -20,7 +21,7 @@ GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进�
 
 ### 不在 MVP 范围内
 
-行级 / hunk 暂存、交互式 rebase、stash、子模块与 worktree 管理、Git LFS 界面、内置凭据输入、force push、自动更新、代码签名与公证、自定义应用图标（目前为 Electron 默认图标）。Linux 未提供构建脚本。
+行级 / hunk 暂存、交互式 rebase、子模块与 worktree 管理、Git LFS 界面、内置凭据输入、force push、自动更新、代码签名与公证、自定义应用图标（目前为 Electron 默认图标）。Linux 未提供构建脚本。
 
 ---
 
@@ -63,7 +64,7 @@ gitdesk/
 │  └─ electron.vite.config.ts
 ├─ packages/git-core/
 │  ├─ src/               engine / gitProcess / parsers / graphLayout / watcher / repoState
-│  ├─ tests/             57 个单元与集成测试
+│  ├─ tests/             64 个单元与集成测试
 │  └─ bench/             基准仓库生成、性能基准、内存 soak
 ├─ scripts/check-core-deps.mjs   校验 git-core 不引用 Electron / React
 └─ pnpm-workspace.yaml
@@ -125,7 +126,7 @@ node node_modules/electron/install.js
 | `pnpm test` | git-core 全部单元/集成测试 + 校验 git-core 不依赖 Electron/React |
 | `pnpm test:unit` | 仅单元测试 |
 | `pnpm test:integration` | 仅集成测试（真实 git 仓库、bare remote、文件监听） |
-| `pnpm test:e2e` | 构建 desktop 后用 Playwright 驱动 Electron 跑端到端测试（6 条） |
+| `pnpm test:e2e` | 构建 desktop 后用 Playwright 驱动 Electron 跑端到端测试（8 条） |
 | `pnpm bench` | 20k 提交 / 5k 文件基准仓库上的性能基准（首次会先生成仓库，约 16 秒） |
 | `pnpm soak` | 10 分钟内存 soak（`GITDESK_SOAK_MS` 可改时长），超阈值返回非零 |
 | `pnpm package:win` | 构建 Windows NSIS 安装包与 portable 包到 `apps/desktop/release/` |
@@ -141,14 +142,16 @@ E2E 测试会通过 `GITDESK_USER_DATA` 使用工作区内的 `.e2e-tmp/` 作为
 
 ### 测试
 
-- `packages/git-core/tests`：**57 个测试**（27 个单元 + 30 个集成），覆盖 porcelain v2 / log / diff / 分支解析、lane 图布局、真实仓库的暂存与提交、amend、分页、取消、Unborn 仓库、分支创建/切换/删除、bare remote 的 push/fetch/pull（含仅快进、合并与变基三种拉取方式）、目录监听等；冲突部分覆盖 merge 的 Ours/Theirs/双方 union/手动标记已解决与继续、合并中止、add/add 无 base 冲突、rebase 与 cherry-pick 的冲突解决与继续、二进制拒绝自动合并、越界路径与未知解决方式拒绝、无进行中操作时的继续/中止报错。
-- `apps/desktop/tests/e2e`：**6 条 E2E**：
-  1. 打开最近仓库 → 查看 diff → 暂存并提交 → amend → 重启后最近仓库与拉取偏好仍在（6.1s）
-  2. 新建并切换分支 → 提交 → 删除未合并分支被拒绝 → 删除已合并分支成功（10.8s）
-  3. 杀掉 git worker 进程 → 自动重启并恢复仓库 → 继续提交成功（4.5s）
-  4. 合并冲突中采用 Ours → 冲突分组与横幅刷新 → 继续合并生成合并提交（4.5s）
-  5. 合并冲突中从横幅中止合并并恢复工作区（3.9s）
-  6. 打开两个仓库为标签页 → 后台标签监听并显示更改数 → 各标签保留独立导航与提交草稿 → 重复打开聚焦已有标签 → 关闭标签后回落并回到欢迎页（4.0s）
+- `packages/git-core/tests`：**64 个测试**（27 个单元 + 37 个集成），覆盖 porcelain v2 / log / diff / 分支解析、lane 图布局、真实仓库的暂存与提交、amend、分页、取消、Unborn 仓库、分支创建/切换/删除、bare remote 的 push/fetch/pull（含仅快进、合并与变基三种拉取方式）、目录监听等；冲突部分覆盖 merge 的 Ours/Theirs/双方 union/手动标记已解决与继续、合并中止、add/add 无 base 冲突、rebase 与 cherry-pick 的冲突解决与继续、二进制拒绝自动合并、越界路径与未知解决方式拒绝、无进行中操作时的继续/中止报错；Stash 部分覆盖自定义说明与包含未跟踪文件、默认说明与分支解析、应用/弹出/删除、无效索引、无修改拒绝、应用冲突保留条目并可继续解决、覆盖本地修改时失败且不改工作区。
+- `apps/desktop/tests/e2e`：**8 条 E2E**：
+  1. 打开最近仓库 → 查看 diff → 暂存并提交 → amend → 重启后最近仓库与拉取偏好仍在（8.4s）
+  2. 新建并切换分支 → 提交 → 删除未合并分支被拒绝 → 删除已合并分支成功（12.4s）
+  3. 杀掉 git worker 进程 → 自动重启并恢复仓库 → 继续提交成功（5.4s）
+  4. 合并冲突中采用 Ours → 冲突分组与横幅刷新 → 继续合并生成合并提交（5.1s）
+  5. 合并冲突中从横幅中止合并并恢复工作区（4.2s）
+  6. Stash 页保存（含未跟踪文件）→ 弹出恢复并移除 → 再保存 → 应用保留条目 → 确认删除（6.2s）
+  7. 应用 Stash 产生冲突 → Stash 页提示冲突 → 前往更改页采用 Ours 解决（5.3s）
+  8. 打开两个仓库为标签页 → 后台标签监听并显示更改数 → 各标签保留独立导航与提交草稿 → 重复打开聚焦已有标签 → 关闭标签后回落并回到欢迎页（5.0s）
 
 ### 性能基准（本机实测）
 
@@ -205,14 +208,15 @@ engine.dispose();
 | 类别 | 方法（参数） |
 |---|---|
 | 仓库 | `openRepo({ path })`、`closeRepo({ repoId })`、`refresh({ repoId })` |
-| 读取 | `getStatus({ repoId })`、`getLog({ repoId, cursor?, limit? })`、`getDiff({ repoId, path, staged? })`、`getCommit({ repoId, hash })`、`getCommitDiff({ repoId, hash, path })`、`listBranches({ repoId })`、`getConflict({ repoId, path })` |
-| 写操作 | `stage({ repoId, paths })`、`unstage({ repoId, paths })`、`commit({ repoId, message, amend? })`、`checkout({ repoId, branch })`、`createBranch({ repoId, name, checkout? })`、`deleteBranch({ repoId, name })`、`fetch({ repoId })`、`pull({ repoId, mode: 'ff-only' \| 'merge' \| 'rebase' })`（省略 mode 时为 ff-only；界面默认 rebase）、`push({ repoId, setUpstream? })`、`resolveConflict({ repoId, path, resolution: 'ours' \| 'theirs' \| 'both' \| 'mark-resolved' })`、`continueOperation({ repoId })`、`abortOperation({ repoId })` |
+| 读取 | `getStatus({ repoId })`、`getLog({ repoId, cursor?, limit? })`、`getDiff({ repoId, path, staged? })`、`getCommit({ repoId, hash })`、`getCommitDiff({ repoId, hash, path })`、`listBranches({ repoId })`、`listStashes({ repoId })`、`getConflict({ repoId, path })` |
+| 写操作 | `stage({ repoId, paths })`、`unstage({ repoId, paths })`、`commit({ repoId, message, amend? })`、`checkout({ repoId, branch })`、`createBranch({ repoId, name, checkout? })`、`deleteBranch({ repoId, name })`、`fetch({ repoId })`、`pull({ repoId, mode: 'ff-only' \| 'merge' \| 'rebase' })`（省略 mode 时为 ff-only；界面默认 rebase）、`push({ repoId, setUpstream? })`、`createStash({ repoId, message?, includeUntracked? })`、`applyStash({ repoId, index })`、`popStash({ repoId, index })`、`dropStash({ repoId, index })`、`resolveConflict({ repoId, path, resolution: 'ours' \| 'theirs' \| 'both' \| 'mark-resolved' })`、`continueOperation({ repoId })`、`abortOperation({ repoId })` |
 | 控制 | `cancel({ opId })` |
 
 - 写操作按仓库串行执行，**立即**返回 `{ opId }`；结果通过 `operation` 事件给出：`start → progress* → done | error | cancelled`。`progress` 包含百分比（能解析时）和一行原始文本（来自 git 的 `--progress` 输出）；失败事件带 `error` 与 `stderrTail`。
 - `getLog` 返回 `{ commits, nextCursor, hasMore }`：每项包含提交信息、`refs`（解析后的标签）以及该提交对应的一行 `graph`（`lane` 与 `links`，渲染器据此绘制图连线）。`cursor` 是不透明字符串，传回上一页的 `nextCursor` 即可取下一页；`hasMore` 为 `false` 时结束。
 - `getStatus` 返回当前分支/HEAD、detached、upstream、ahead/behind、合并/rebase 进行中状态（`operationInProgress`）与文件列表。
 - `getConflict` 返回 `ConflictInfo`：`{ path, conflicted, operation?, exists, binary, tooLarge, hasBase, hasOurs, hasTheirs, content }`（`content` 为工作区文本，去掉了末尾换行；二进制/缺失文件为空；超过 1MB 或 5000 行时截断并置 `tooLarge`）。`resolveConflict` 的 `both` 用 `git merge-file --union -p` 合并三份暂存内容，要求两侧都存在且为普通文本文件，否则报错；`continueOperation` 在仍有未解决冲突时拒绝；`abortOperation` 恢复到操作开始前的工作区与索引。
+- `listStashes` 返回 `StashEntry[]`：`{ index, ref, hash, branch?, message, date }`，按 `stash@{0}` 最新在前；`message` 对自定义说明取原文，对 git 默认说明去掉分支前缀并记为 `WIP: ...`。`createStash` 等价于 `git stash push [-m message] [--include-untracked]`，无本地修改或仓库处于 merge / rebase / cherry-pick / revert 进行中时拒绝；`applyStash` / `popStash` 产生冲突时仍视为操作完成并保留冲突现场（pop 冲突时 Stash 不删除）；`dropStash` 等价于 `git stash drop`；`index` 必须为非负整数。
 - 路径参数一律相对仓库根目录，核心内部使用 `--` 分隔并拒绝越界路径做本地文件读取。
 - 引擎不会抑制 `index.lock` 等 git 错误，也不会自动删除锁文件；失败信息原样上送。
 
@@ -236,6 +240,7 @@ engine.dispose();
 - 仓库路径可以是仓库的子目录，打开时会解析到顶层目录；最近仓库记录的是顶层路径。
 - 多仓库标签页中，各仓库的状态、写操作队列与目录监听相互独立；关闭标签会取消该仓库进行中的写操作（有操作时会先确认）并释放后台上下文；打开的标签页不跨应用重启保留。
 - 处于 **merge / rebase / cherry-pick / revert 进行中** 时提交、分支和远程操作被阻止；“更改”页单独列出冲突文件，可在冲突面板采用 Ours / Theirs、保留双方或外部编辑后标记已解决；横幅提供继续 / 中止操作（仍有冲突时禁用继续）。二进制或超大冲突不能自动保留双方，需选择一侧或手动处理后标记已解决。其它写操作若被 git 拒绝，会把原始错误展示出来。
+- Stash 页签在 merge / rebase / cherry-pick / revert 进行中禁止创建；应用 / 弹出 Stash 遇到的冲突只存在于未合并索引中（不会进入 merge / rebase 状态），因此不显示继续 / 中止横幅，需在“更改”页解决冲突；应用（apply）不会移除条目，弹出（pop）仅在成功应用后移除，冲突时 Stash 保留。
 - 暂存/取消暂存是文件级的；不支持只暂存部分 hunk。
 - 超长 diff（5000 行 / 1MB）会被截断并提示；二进制文件显示占位提示。
 - 不支持强制删除分支、强制推送、交互式 rebase 的提交编辑、reflog 浏览与标签管理。
@@ -247,8 +252,8 @@ engine.dispose();
 ## 打包
 
 ```powershell
-pnpm package:win   # Windows：release/GitDesk-Setup-0.2.0.exe + release/GitDesk-Portable-0.2.0.exe
-pnpm package:mac   # macOS：release/GitDesk-0.2.0-mac-<arch>.dmg（需在 macOS 上运行）
+pnpm package:win   # Windows：release/GitDesk-Setup-0.3.0.exe + release/GitDesk-Portable-0.3.0.exe
+pnpm package:mac   # macOS：release/GitDesk-0.3.0-mac-<arch>.dmg（需在 macOS 上运行）
 ```
 
 配置见 `apps/desktop/electron-builder.yml`：
@@ -260,7 +265,7 @@ pnpm package:mac   # macOS：release/GitDesk-0.2.0-mac-<arch>.dmg（需在 macOS
 - `package:win` 的最后一步执行 `apps/desktop/scripts/relabel-release.mjs`：在 Windows 上对 `release/` 递归设置 Medium 完整性标签（非 Windows 平台直接跳过），防止从沙箱工作区继承的 Low 标签导致安装包/可执行文件无法运行。
 - `package:win` / `package:mac` 随后执行 `apps/desktop/scripts/copy-release-readme.mjs`，把面向使用者的 `apps/desktop/RELEASE_README.md` 复制为 `release/README.md`（使用说明 + 版本变更记录）。该文件在源码仓库中被跟踪，`release/` 本身不入库。
 
-Windows 实测（2026-12，Windows 10.0.26300.0）：`pnpm package:win` 成功产出 `release/GitDesk-Setup-0.2.0.exe`（约 116 MB，未签名）与 `release/GitDesk-Portable-0.2.0.exe`（约 105 MB），`release/win-unpacked/GitDesk.exe` 在普通（Medium 完整性）目录下无参数启动成功并保持默认沙箱开启。0.1.0 时期已在同环境验证 NSIS 向导完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`）、安装后的 `GitDesk.exe` 与便携版可正常启动；0.2.0 未重复执行安装向导。macOS 产物未在本次开发环境中生成。位于 Low 完整性标签目录中的产物会被 Windows 以低完整性执行，见「故障排查」。
+Windows 实测（2026-12，Windows 10.0.26300.0）：`pnpm package:win` 成功产出 `release/GitDesk-Setup-0.3.0.exe`（约 116 MB，未签名）与 `release/GitDesk-Portable-0.3.0.exe`（约 105 MB），`release/win-unpacked/GitDesk.exe` 在普通（Medium 完整性）目录下无参数启动成功并保持默认沙箱开启。0.1.0 时期已在同环境验证 NSIS 向导完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`）、安装后的 `GitDesk.exe` 与便携版可正常启动；0.3.0 未重复执行安装向导。macOS 产物未在本次开发环境中生成。位于 Low 完整性标签目录中的产物会被 Windows 以低完整性执行，见「故障排查」。
 
 ---
 
@@ -272,7 +277,7 @@ Windows 实测（2026-12，Windows 10.0.26300.0）：`pnpm package:win` 成功�
 | 提示「该文件夹不是 Git 仓库」 | 确认选择的是工作区目录（或其子目录），而不是父目录；裸仓库不支持 |
 | 写操作失败且 stderr 含 `index.lock` | 另一个 git 进程正在运行或上次异常退出；确认没有其它 git 进程后再决定是否手工删除 `.git/index.lock`（应用不会自动删除） |
 | fetch / push 认证失败或卡住 | 终端提示已禁用；配置 credential helper 或 SSH agent / 密钥 |
-| pull 提示无法快进 | 在工具栏把拉取方式切到「合并」或「变基」，或先手工 rebase/合并；变基遇到本地未提交改动或冲突时会报错并保留现场，需要先提交/暂存或按提示在终端处理后再拉取 |
+| pull 提示无法快进 | 在工具栏把拉取方式切到「合并」或「变基」，或先手工 rebase/合并；变基遇到本地未提交改动时会报错并保留现场，冲突则进入冲突解决流程（在“更改”页解决后由横幅继续或中止） |
 | 打包时下载 NSIS / 7zip 等工具超时（GitHub 不可达） | 先设置环境变量 `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`，再运行 `pnpm package:win` |
 | Electron 启动即退出、无任何日志（退出码 2147483651 / 0x80000003） | 运行 `icacls <exe>`，若显示 `Mandatory Label\Low`，说明文件继承自 Low 完整性目录：复制到普通目录，或执行 `icacls <目录> /setintegritylevel (OI)(CI)Medium /T`。发布包默认不需要 `--no-sandbox` |
 | NSIS 安装过程中提示「GitDesk 无法关闭，请手动关闭它」且安装目录没有生成 | 同上：安装包继承了 Low 完整性标签，无法写入 `%LOCALAPPDATA%\Programs`；对安装包所在目录做 Medium 标签修复后重试 |
@@ -295,7 +300,7 @@ GitDesk 的 Windows 发布产物由 SignPath Foundation 提供免费代码签名
 - **构建来源**：签名产物由本仓库源码在受信 CI（GitHub Actions）中构建、测试并提交签名。
 - **隐私**：详见 [PRIVACY.md](PRIVACY.md)。GitDesk 不收集遥测，仅在用户要求时访问本地仓库与 Git 远程。
 
-当前状态：0.2.0 发布包尚未签名；SignPath Foundation 申请通过后，后续 Windows 发布产物将按上述流程签名。
+当前状态：0.3.0 发布包尚未签名；SignPath Foundation 申请通过后，后续 Windows 发布产物将按上述流程签名。
 
 ## 许可
 

@@ -18,7 +18,8 @@ export type OperationKind =
   | 'push'
   | 'resolve-conflict'
   | 'continue-operation'
-  | 'abort-operation';
+  | 'abort-operation'
+  | 'stash';
 
 /**
  * Pull strategy used by `pull`:
@@ -205,6 +206,22 @@ export interface BranchInfo {
   oid: string;
   current: boolean;
   upstream?: string;
+}
+
+/** One entry of `git stash list`, newest first (index 0). */
+export interface StashEntry {
+  /** Position in the stash reflog, i.e. `stash@{index}`. */
+  index: number;
+  /** Full stash ref, e.g. `stash@{0}`. */
+  ref: string;
+  /** Commit oid of the stash. */
+  hash: string;
+  /** Branch recorded in git's stash subject, when present. */
+  branch?: string;
+  /** Custom message, or git's default description with branch stripped. */
+  message: string;
+  /** Committer date in ISO 8601 form (empty when git provided none). */
+  date: string;
 }
 
 export interface CommitFile {

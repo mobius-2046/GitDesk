@@ -37,6 +37,7 @@ import type {
   PullMode,
   RepoChangeHint,
   RepoInfo,
+  StashEntry,
   StatusReport,
 } from './types';
 import {
@@ -52,6 +53,7 @@ import { LOG_FORMAT, parseLogOutput, type RawCommit } from './parsers/log';
 import { clampHunks, parseUnifiedDiff } from './parsers/diff';
 import { parseBranches } from './parsers/branches';
 import { parseCommitFiles } from './parsers/commitFiles';
+import { parseStashList, STASH_FORMAT } from './parsers/stashes';
 import { buildGraphCommits } from './graphLayout';
 import { createRepoWatcher, type RepoWatcher } from './watcher';
 import { detectOperationInProgress } from './repoState';
@@ -166,6 +168,41 @@ class GitEngineImpl implements GitEngine {
         return this.getConflict(requireString(params, 'repoId'), requireString(params, 'path'));
       case 'listBranches':
         return this.listBranches(requireString(params, 'repoId'));
+      case 'listStashes':
+        return this.listStashes(requireString(params, 'repoId'));
+      case 'createStash': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const message = optionalString(params, 'message');
+        const includeUntracked = params.includeUntracked === true;
+        const opId = this.startOperation(ctx, 'stash', (op) =>
+          this.runCreateStash(ctx, op, message, includeUntracked)
+        );
+        return { opId };
+      }
+      case 'applyStash': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const index = requireStashIndex(params);
+        const opId = this.startOperation(ctx, 'stash', (op) =>
+          this.runApplyOrPopStash(ctx, op, index, false)
+        );
+        return { opId };
+      }
+      case 'popStash': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const index = requireStashIndex(params);
+        const opId = this.startOperation(ctx, 'stash', (op) =>
+          this.runApplyOrPopStash(ctx, op, index, true)
+        );
+        return { opId };
+      }
+      case 'dropStash': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const index = requireStashIndex(params);
+        const opId = this.startOperation(ctx, 'stash', (op) =>
+          this.runDropStash(ctx, op, index)
+        );
+        return { opId };
+      }
       case 'stage': {
         const ctx = this.requireRepo(requireString(params, 'repoId'));
         const paths = requireStringArray(params, 'paths');
@@ -508,6 +545,16 @@ class GitEngineImpl implements GitEngine {
       ),
     ]);
     return parseBranches(refs.stdout, status.head.branch);
+  }
+
+  private async listStashes(repoId: string): Promise<StashEntry[]> {
+    const ctx = this.requireRepo(repoId);
+    const res = await this.run(['stash', 'list', `--format=${STASH_FORMAT}`], ctx.root, {
+      readOnly: true,
+      timeoutMs: READ_TIMEOUT_MS,
+      maxBytes: 1024 * 1024,
+    });
+    return parseStashList(res.stdout);
   }
 
   private async fetchLog(ctx: RepoContext, skip: number, count: number): Promise<RawCommit[]> {
@@ -996,6 +1043,65 @@ class GitEngineImpl implements GitEngine {
     await this.opRun(ctx, op, args);
   }
 
+  private async runCreateStash(
+    ctx: RepoContext,
+    op: ActiveOperation,
+    message: string,
+    includeUntracked: boolean
+  ): Promise<void> {
+    const status = await this.getStatus(ctx.repoId);
+    if (status.operationInProgress) {
+      throw new GitError('仓库有进行中的合并、变基、拣选或还原操作，无法创建 Stash');
+    }
+    const hasTrackedChanges = status.files.some(
+      (f) => !f.untracked && !f.conflicted && (f.staged || f.unstaged)
+    );
+    const hasUntracked = status.files.some((f) => f.untracked);
+    if (!hasTrackedChanges && !(includeUntracked && hasUntracked)) {
+      throw new GitError(
+        hasUntracked
+          ? '没有可暂存的已跟踪修改；如需包含未跟踪文件，请勾选“包含未跟踪文件”'
+          : '没有可暂存的本地修改'
+      );
+    }
+    const args = ['stash', 'push'];
+    if (includeUntracked) args.push('--include-untracked');
+    const text = message.trim();
+    if (text) args.push('-m', text);
+    await this.opRun(ctx, op, args);
+  }
+
+  /**
+   * Applies or pops one stash. git exits with code 1 when the patch conflicts;
+   * that is not a failure from the user's point of view — the unmerged entries
+   * show up in status and can be resolved with the conflict tools. Other exit
+   * code 1 failures (e.g. local changes would be overwritten) still throw.
+   */
+  private async runApplyOrPopStash(
+    ctx: RepoContext,
+    op: ActiveOperation,
+    index: number,
+    pop: boolean
+  ): Promise<void> {
+    const ref = `stash@{${index}}`;
+    const args = pop ? ['stash', 'pop', ref] : ['stash', 'apply', ref];
+    const res = await this.run(args, ctx.root, {
+      signal: op.controller.signal,
+      okExitCodes: [0, 1],
+    });
+    if (res.code === 1 && !/(?:^|\n)CONFLICT \(/.test(`${res.stderr}\n${res.stdout}`)) {
+      throw new GitError(`无法${pop ? '弹出' : '应用'} ${ref}`, { stderrTail: res.stderr });
+    }
+  }
+
+  private async runDropStash(
+    ctx: RepoContext,
+    op: ActiveOperation,
+    index: number
+  ): Promise<void> {
+    await this.opRun(ctx, op, ['stash', 'drop', `stash@{${index}}`]);
+  }
+
   private async runResolveConflict(
     ctx: RepoContext,
     op: ActiveOperation,
@@ -1419,6 +1525,21 @@ function requireString(params: Params, key: string): string {
   const v = params[key];
   if (typeof v !== 'string' || v.length === 0) {
     throw new GitError(`参数 ${key} 必须是非空字符串`);
+  }
+  return v;
+}
+
+function optionalString(params: Params, key: string): string {
+  const v = params[key];
+  if (v === undefined) return '';
+  if (typeof v !== 'string') throw new GitError(`参数 ${key} 必须是字符串`);
+  return v;
+}
+
+function requireStashIndex(params: Params): number {
+  const v = params.index;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
+    throw new GitError('参数 index 必须是非负整数');
   }
   return v;
 }

@@ -10,6 +10,7 @@ import { DetailPane } from './DetailPane';
 import { ErrorBanner } from './ErrorBanner';
 import { HistoryView } from './HistoryView';
 import { Sidebar } from './Sidebar';
+import { StashView } from './StashView';
 import { TabBar } from './TabBar';
 import { TopBar } from './TopBar';
 
@@ -91,17 +92,29 @@ export function RepoShell(): React.JSX.Element | null {
             >
               更改{changedCount > 0 ? ` (${changedCount})` : ''}
             </button>
+            <button
+              role="tab"
+              aria-selected={activeTab === 'stash'}
+              className={`tab ${activeTab === 'stash' ? 'active' : ''}`}
+              onClick={() => setActiveTab('stash')}
+            >
+              Stash{tab.stashes.length > 0 ? ` (${tab.stashes.length})` : ''}
+            </button>
           </div>
-          <div className="split">
-            <div className="list-pane">
-              {activeTab === 'history' ? (
-                <HistoryView />
-              ) : (
-                <ChangesView blocked={blocked} />
-              )}
+          {activeTab === 'stash' ? (
+            <StashView blocked={blocked} />
+          ) : (
+            <div className="split">
+              <div className="list-pane">
+                {activeTab === 'history' ? (
+                  <HistoryView />
+                ) : (
+                  <ChangesView blocked={blocked} />
+                )}
+              </div>
+              <DetailPane repoRoot={repo.root} />
             </div>
-            <DetailPane repoRoot={repo.root} />
-          </div>
+          )}
         </div>
       </div>
     </div>

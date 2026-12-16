@@ -27,5 +27,6 @@ export { parseLogOutput, parseRefs, LOG_FORMAT, LOG_UNIT, LOG_RECORD } from './p
 export { parseUnifiedDiff, clampHunks } from './parsers/diff';
 export { parseBranches } from './parsers/branches';
 export { parseCommitFiles } from './parsers/commitFiles';
+export { parseStashList, STASH_FORMAT } from './parsers/stashes';
 export { layoutNext, buildGraphCommits, rowLaneCount } from './graphLayout';
 export { detectOperationInProgress } from './repoState';

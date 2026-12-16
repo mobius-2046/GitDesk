@@ -18,6 +18,7 @@ const OPERATION_LABELS: Record<OperationKind | InProgressOperation, string> = {
   'resolve-conflict': '解决冲突',
   'continue-operation': '继续操作',
   'abort-operation': '中止操作',
+  stash: 'Stash 操作',
   merge: '合并（merge）',
   rebase: '变基（rebase）',
   'cherry-pick': '拣选（cherry-pick）',

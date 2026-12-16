@@ -1363,6 +1363,144 @@ button:disabled {
   cursor: default;
 }
 
+/* -------------------------------------------------------------------- stash */
+
+.stash-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-panel);
+}
+.stash-create {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.stash-create-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.stash-create-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.stash-create-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.stash-create-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.stash-input {
+  flex: 1;
+  min-width: 180px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  outline: none;
+  font-size: 13px;
+}
+.stash-input:focus {
+  border-color: var(--accent);
+}
+.stash-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.stash-check input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.stash-conflict-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 16px 0;
+}
+.stash-list-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  padding: 6px 0;
+}
+.stash-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.stash-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.stash-row:hover {
+  background: var(--bg-hover);
+}
+.stash-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stash-message {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stash-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.stash-ref {
+  font-family: var(--mono);
+}
+.stash-branch {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: var(--text);
+  line-height: 17px;
+}
+.stash-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.btn.small.danger {
+  color: var(--red);
+}
+.btn.small.danger:hover:not(:disabled) {
+  border-color: var(--red);
+  background: var(--bg-hover);
+}
+
 @media (max-width: 1180px) {
   .repo-path,
   .commit-author {

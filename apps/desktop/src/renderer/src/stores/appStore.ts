@@ -38,12 +38,13 @@ import type {
   OperationProgress,
   PullMode,
   RepoInfo,
+  StashEntry,
   StatusReport,
 } from '@gitdesk/git-core';
 import type { DesktopEvent, RecentRepo } from '@shared/ipc';
 import { LOG_PAGE_LIMIT } from '../utils';
 
-export type ViewTab = 'history' | 'changes';
+export type ViewTab = 'history' | 'changes' | 'stash';
 
 export type DiffTarget =
   | { kind: 'working'; path: string; staged: boolean }
@@ -68,6 +69,7 @@ export interface TabState {
   repo: RepoInfo;
   status: StatusReport | null;
   branches: BranchInfo[];
+  stashes: StashEntry[];
   commits: GraphCommit[];
   logCursor: string | null;
   logHasMore: boolean;
@@ -138,6 +140,7 @@ function createTabState(repo: RepoInfo): TabState {
     repo,
     status: null,
     branches: [],
+    stashes: [],
     commits: [],
     logCursor: null,
     logHasMore: false,
@@ -192,7 +195,7 @@ export function useActiveTab(): TabState | null {
 
 let eventRegistered = false;
 
-type SeqKind = 'status' | 'branches' | 'log' | 'diff' | 'detail' | 'conflict';
+type SeqKind = 'status' | 'branches' | 'stashes' | 'log' | 'diff' | 'detail' | 'conflict';
 
 /**
  * Per-repository sequence numbers. They are never reset when a repository is
@@ -202,6 +205,7 @@ type SeqKind = 'status' | 'branches' | 'log' | 'diff' | 'detail' | 'conflict';
 const seqs: Record<SeqKind, Map<string, number>> = {
   status: new Map(),
   branches: new Map(),
+  stashes: new Map(),
   log: new Map(),
   diff: new Map(),
   detail: new Map(),
@@ -437,6 +441,7 @@ export async function refreshAll(repoId: string | null = activeRepoId()): Promis
   await Promise.allSettled([
     refreshStatus(repoId),
     refreshBranches(repoId),
+    refreshStashes(repoId),
     refreshLog(true, repoId),
   ]);
 }
@@ -469,6 +474,19 @@ export async function refreshBranches(repoId: string | null = activeRepoId()): P
   } catch (err) {
     if (isCurrent('branches', repoId, seq)) {
       setTabError(repoId, '读取分支失败', errorMessage(err));
+    }
+  }
+}
+
+export async function refreshStashes(repoId: string | null = activeRepoId()): Promise<void> {
+  if (!repoId || !getTab(repoId)) return;
+  const seq = nextSeq('stashes', repoId);
+  try {
+    const stashes = await api<StashEntry[]>('listStashes', { repoId });
+    if (isCurrent('stashes', repoId, seq)) patchTab(repoId, { stashes });
+  } catch (err) {
+    if (isCurrent('stashes', repoId, seq)) {
+      setTabError(repoId, '读取 Stash 列表失败', errorMessage(err));
     }
   }
 }
@@ -693,6 +711,44 @@ export function unstagePaths(paths: string[]): void {
   const repoId = activeRepoId();
   if (!repoId || paths.length === 0) return;
   void invokeOp(repoId, 'unstage', { repoId, paths });
+}
+
+/** Saves the current worktree/index changes (and optionally untracked files). */
+export function createStash(message: string, includeUntracked: boolean): void {
+  const repoId = activeRepoId();
+  if (!repoId) return;
+  const trimmed = message.trim();
+  void invokeOp(repoId, 'createStash', {
+    repoId,
+    ...(trimmed ? { message: trimmed } : {}),
+    includeUntracked,
+  });
+}
+
+/** Applies a stash but leaves it in the stash list. */
+export function applyStash(index: number): void {
+  const repoId = activeRepoId();
+  if (!repoId) return;
+  void invokeOp(repoId, 'applyStash', { repoId, index });
+}
+
+/** Applies a stash and removes it from the list on success. */
+export function popStash(index: number): void {
+  const repoId = activeRepoId();
+  if (!repoId) return;
+  void invokeOp(repoId, 'popStash', { repoId, index });
+}
+
+export function dropStash(index: number): void {
+  const state = useAppStore.getState();
+  const repoId = state.activeRepoId;
+  const tab = repoId ? state.tabs[repoId] : null;
+  if (!repoId || !tab) return;
+  const entry = tab.stashes.find((s) => s.index === index);
+  const label = entry ? `${entry.ref}「${entry.message}」` : `stash@{${index}}`;
+  const ok = window.confirm(`删除 ${label}？\n删除后无法恢复。`);
+  if (!ok) return;
+  void invokeOp(repoId, 'dropStash', { repoId, index });
 }
 
 export function commitChanges(): void {

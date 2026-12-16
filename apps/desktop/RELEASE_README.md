@@ -1,15 +1,15 @@
-# GitDesk 0.2.0 发布说明
+# GitDesk 0.3.0 发布说明
 
 GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 SourceTree 的使用习惯），
-当前版本为 **0.2.0**，仅支持 Windows（macOS 目前只有打包配置，尚未在 macOS 实机构建验证）。
+当前版本为 **0.3.0**，仅支持 Windows（macOS 目前只有打包配置，尚未在 macOS 实机构建验证）。
 应用本身只依赖系统已安装的 Git，不内置 Git 运行时。
 
 ## 发布内容
 
 | 文件 | 说明 |
 |---|---|
-| `GitDesk-Setup-0.2.0.exe` | NSIS 安装向导（未签名）。可选择安装目录，创建桌面与开始菜单快捷方式 |
-| `GitDesk-Portable-0.2.0.exe` | 便携版（自解压后直接启动，不写入安装目录） |
+| `GitDesk-Setup-0.3.0.exe` | NSIS 安装向导（未签名）。可选择安装目录，创建桌面与开始菜单快捷方式 |
+| `GitDesk-Portable-0.3.0.exe` | 便携版（自解压后直接启动，不写入安装目录） |
 | `win-unpacked\GitDesk.exe` | 免安装的解包目录，可直接运行 |
 | `README.md` | 本文件：使用说明与版本变更记录 |
 
@@ -21,9 +21,9 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 
 ## 安装与启动
 
-1. 双击 `GitDesk-Setup-0.2.0.exe`，按向导选择“为当前用户安装”或“所有用户安装”，默认安装到
+1. 双击 `GitDesk-Setup-0.3.0.exe`，按向导选择“为当前用户安装”或“所有用户安装”，默认安装到
    `%LOCALAPPDATA%\Programs\GitDesk`，完成后可从桌面 / 开始菜单启动 **GitDesk**。
-2. 不想安装时可直接运行 `GitDesk-Portable-0.2.0.exe`，或运行 `win-unpacked\GitDesk.exe`。
+2. 不想安装时可直接运行 `GitDesk-Portable-0.3.0.exe`，或运行 `win-unpacked\GitDesk.exe`。
 3. 安装包未做代码签名，首次运行可能出现 Windows SmartScreen 提示：点击“更多信息”→“仍要运行”。
 4. 本应用为单实例：再次启动只会聚焦已有窗口。
 
@@ -47,6 +47,18 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 - 点击文件查看统一 diff（行号、增删着色、重命名提示；二进制文件与超长文件有提示并按上限截断）。
 - 在提交框输入信息，`Ctrl+Enter` 提交；勾选 amend 可改写上一条提交（会先确认）。
   暂存区为空时也可用 amend 修改上一条提交信息。
+
+### Stash 管理
+
+- “Stash” 页签可把当前修改保存为 Stash：说明可选，勾选“包含未跟踪文件”时未跟踪文件也会一并保存；
+  没有可暂存修改或仓库处于 merge / rebase / cherry-pick / revert 进行中时无法创建。
+- 列表显示 `stash@{n}`、说明、创建时所在分支与时间；每项提供：
+  - **应用**：应用修改但保留 Stash 条目；
+  - **弹出**：应用成功后移除条目；
+  - **删除**：确认后丢弃，无法恢复。
+- 应用 / 弹出遇到冲突时 Stash 会保留，Stash 页会提示未解决冲突数并提供“前往更改”；
+  在“更改”页的冲突分组中按 Ours / Theirs / 保留双方 / 标记已解决处理即可。此类冲突没有进行中的
+  merge / rebase 状态，因此顶部不会出现“继续 / 中止”横幅。
 
 ### 冲突解决与继续 / 中止操作
 
@@ -99,7 +111,7 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 
 ## 已知限制
 
-- 暂不支持：行级 / hunk 暂存、交互式 rebase、stash、子模块与 worktree 管理、
+- 暂不支持：行级 / hunk 暂存、交互式 rebase、子模块与 worktree 管理、
   Git LFS 界面、内置凭据输入（依赖 Git 的 credential helper / SSH agent）、force push、
   自动更新、代码签名与公证、自定义应用图标（当前使用 Electron 默认图标）。
 - 合并或 rebase 中途退出应用后，重新打开仓库可在横幅继续或中止操作；也仍可在终端执行
@@ -125,6 +137,24 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 GitDesk 以 Apache License 2.0 开源许可发布（许可证全文见项目仓库根目录 `LICENSE`）。隐私声明见项目仓库 `PRIVACY.md`：应用不收集遥测，仅在用户发起 Git 操作时访问仓库配置的远程。
 
 ## 版本变更记录
+
+### 0.3.0 — 2026-12-16
+
+**功能**
+
+- 新增“Stash”页签：保存当前修改为 Stash（自定义说明、可选包含未跟踪文件），列表显示
+  `stash@{n}` / 说明 / 分支 / 时间，并支持应用、弹出与确认删除。
+- 应用或弹出 Stash 产生冲突时保留 Stash 条目，并在 Stash 页提示前往“更改”页按冲突解决流程处理；
+  失败（如会覆盖本地未提交修改）时保留原工作区并显示 git 错误详情。
+- git-core 新增 `listStashes`、`createStash`、`applyStash`、`popStash`、`dropStash`；
+  Stash 索引与说明经过校验，创建前检查仓库状态与本地修改。
+
+**构建与验证**
+
+- 核心单元/集成测试 64 条（27 单元 + 37 集成）通过；Playwright E2E 8 条通过
+  （新增 Stash 保存/弹出/应用/删除，以及 Stash 冲突后前往更改页解决两条用例）。
+- 重新打包 Windows 安装包与便携版（0.3.0，未签名）；已实测 `release/win-unpacked/GitDesk.exe`
+  在 Medium 完整性目录下无参数启动成功（默认沙箱开启）；0.3.0 未重新执行安装向导。
 
 ### 0.2.0 — 2026-12-16
 
@@ -178,4 +208,4 @@ GitDesk 以 Apache License 2.0 开源许可发布（许可证全文见项目仓�
 
 ### 待发布 / 规划中
 
-- stash、行级暂存、交互式 rebase、标签页跨应用重启恢复等。
+- 行级暂存、交互式 rebase、标签页跨应用重启恢复等。
