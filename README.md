@@ -264,6 +264,7 @@ pnpm package:mac   # macOS：release/GitDesk-0.3.0-mac-<arch>.dmg（需在 macOS
 - macOS 本地未签名构建可在 yml 中取消注释 `identity: null`；未签名应用首次打开可能被 Gatekeeper 拦截，需要签名的发布流程不在 MVP 内。
 - `package:win` 的最后一步执行 `apps/desktop/scripts/relabel-release.mjs`：在 Windows 上对 `release/` 递归设置 Medium 完整性标签（非 Windows 平台直接跳过），防止从沙箱工作区继承的 Low 标签导致安装包/可执行文件无法运行。
 - `package:win` / `package:mac` 随后执行 `apps/desktop/scripts/copy-release-readme.mjs`，把面向使用者的 `apps/desktop/RELEASE_README.md` 复制为 `release/README.md`（使用说明 + 版本变更记录）。该文件在源码仓库中被跟踪，`release/` 本身不入库。
+- **本地只保留最新版本**：发布新版本后，`apps/desktop/release/` 中只保留当前版本的 `GitDesk-Setup-*.exe`、`GitDesk-Portable-*.exe` 及其 `.blockmap`，旧版本安装包从本地删除；GitHub 上的旧版本 Release 与附件保留，不删除。
 
 Windows 实测（2026-12，Windows 10.0.26300.0）：`pnpm package:win` 成功产出 `release/GitDesk-Setup-0.3.0.exe`（约 116 MB，未签名）与 `release/GitDesk-Portable-0.3.0.exe`（约 105 MB），`release/win-unpacked/GitDesk.exe` 在普通（Medium 完整性）目录下无参数启动成功并保持默认沙箱开启。0.1.0 时期已在同环境验证 NSIS 向导完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`）、安装后的 `GitDesk.exe` 与便携版可正常启动；0.3.0 未重复执行安装向导。macOS 产物未在本次开发环境中生成。位于 Low 完整性标签目录中的产物会被 Windows 以低完整性执行，见「故障排查」。
 
