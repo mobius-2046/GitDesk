@@ -2,6 +2,7 @@
   "name": "@gitdesk/desktop",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "GitDesk desktop app — Electron shell, preload bridge, git worker and React renderer",
   "author": "GitDesk",
   "main": "./out/main/index.js",

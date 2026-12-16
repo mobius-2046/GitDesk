@@ -107,6 +107,10 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 | Electron 启动即退出且无日志（退出码 2147483651 / 0x80000003） | 同上，检查 `icacls <exe>` 是否显示 `Mandatory Label\Low`，用 Medium 标签目录中的副本运行 |
 | 最近仓库列表丢失 | 检查 `userData/recents.json`；若设置了 `GITDESK_USER_DATA` 则位于该目录 |
 
+## 许可证与隐私
+
+GitDesk 以 Apache License 2.0 开源许可发布（许可证全文见项目仓库根目录 `LICENSE`）。隐私声明见项目仓库 `PRIVACY.md`：应用不收集遥测，仅在用户发起 Git 操作时访问仓库配置的远程。
+
 ## 版本变更记录
 
 ### 0.1.0 — 2026-12-16（首个发布版本，MVP）

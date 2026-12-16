@@ -2,6 +2,7 @@
   "name": "gitdesk-workspace",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "GitDesk — a fast, crash-resistant desktop Git client (Electron + TypeScript + React)",
   "scripts": {
     "dev": "pnpm --filter @gitdesk/desktop dev",

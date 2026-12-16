@@ -278,6 +278,21 @@ Windows 实测（2026-12，Windows 10.0.26300.0）：`pnpm package:win` 成功�
 
 ---
 
+## 代码签名策略（Code signing policy）
+
+GitDesk 的 Windows 发布产物由 SignPath Foundation 提供免费代码签名（通过 SignPath.io 的受信构建流水线签名）：
+
+> Free code signing provided by SignPath.io, certificate by SignPath Foundation
+
+- **签名对象**：Windows 安装包、便携版以及其中打包的 `GitDesk.exe`。
+- **作者（Authors）**：GitDesk 项目维护者 `wuwei`。
+- **审核者（Reviewers）**：GitDesk 项目维护者；外部贡献的变更在合入前由维护者审核。
+- **签名批准者（Approvers）**：GitDesk 项目维护者；每个发布版本的签名请求均由批准者在 SignPath 中人工审批。
+- **构建来源**：签名产物由本仓库源码在受信 CI（GitHub Actions）中构建、测试并提交签名。
+- **隐私**：详见 [PRIVACY.md](PRIVACY.md)。GitDesk 不收集遥测，仅在用户要求时访问本地仓库与 Git 远程。
+
+当前状态：0.1.0 发布包尚未签名；SignPath Foundation 申请通过后，后续 Windows 发布产物将按上述流程签名。
+
 ## 许可
 
-本仓库暂未添加开源许可证文件（未指定许可）。
+本项目基于 [Apache License 2.0](LICENSE) 开源。版权所有 2026 GitDesk contributors。
