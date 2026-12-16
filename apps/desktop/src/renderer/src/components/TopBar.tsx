@@ -42,6 +42,30 @@ export function TopBar(): React.JSX.Element | null {
           </span>
         )}
       </div>
+      {/* Spacer first: the repo identity and branch pill may shrink or grow,
+          while the action cluster stays pinned to the right edge. */}
+      <div className="topbar-spacer" />
+      {op && (
+        <div className="op-area" role="status" aria-live="polite">
+          <span className="spinner" aria-hidden="true" />
+          <span className="op-text" title={progress?.text ?? operationLabel(op.kind)}>
+            {operationLabel(op.kind)}
+            {progress?.percent !== undefined ? ` ${progress.percent}%` : ''}
+            {progress?.text ? ` · ${progress.text}` : ''}
+          </span>
+          <div className="progress" aria-hidden="true">
+            <div
+              className={`progress-bar ${progress?.percent === undefined ? 'indeterminate' : ''}`}
+              style={
+                progress?.percent !== undefined ? { width: `${progress.percent}%` } : undefined
+              }
+            />
+          </div>
+          <button className="btn small" onClick={() => cancelOperation()}>
+            取消
+          </button>
+        </div>
+      )}
       <div className="topbar-actions">
         <button
           className="btn"
@@ -90,28 +114,6 @@ export function TopBar(): React.JSX.Element | null {
           刷新
         </button>
       </div>
-      <div className="topbar-spacer" />
-      {op && (
-        <div className="op-area" role="status" aria-live="polite">
-          <span className="spinner" aria-hidden="true" />
-          <span className="op-text" title={progress?.text ?? operationLabel(op.kind)}>
-            {operationLabel(op.kind)}
-            {progress?.percent !== undefined ? ` ${progress.percent}%` : ''}
-            {progress?.text ? ` · ${progress.text}` : ''}
-          </span>
-          <div className="progress" aria-hidden="true">
-            <div
-              className={`progress-bar ${progress?.percent === undefined ? 'indeterminate' : ''}`}
-              style={
-                progress?.percent !== undefined ? { width: `${progress.percent}%` } : undefined
-              }
-            />
-          </div>
-          <button className="btn small" onClick={() => cancelOperation()}>
-            取消
-          </button>
-        </div>
-      )}
     </header>
   );
 }

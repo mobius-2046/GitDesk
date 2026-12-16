@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { cleanup, createRepo, launchApp, seedRecents, tempDir, writeFile } from './helpers';
+import { cleanup, createRepo, git, launchApp, seedRecents, tempDir, writeFile } from './helpers';
 
 /**
  * End-to-end coverage for the multi-repository tab strip:
@@ -13,6 +13,9 @@ import { cleanup, createRepo, launchApp, seedRecents, tempDir, writeFile } from 
 test('manages several repositories in tabs and keeps per-tab state', async () => {
   const repoA = createRepo();
   const repoB = createRepo();
+  // Give B a long branch name so the left side of the top bar is much wider
+  // than A's; the action cluster must stay pinned to the right edge.
+  git(['checkout', '-q', '-b', 'feature/with-a-very-long-branch-name-for-layout'], repoB);
   const userData = tempDir('gitdesk-tabs-');
   seedRecents(userData, [repoA, repoB]);
 
@@ -30,6 +33,17 @@ test('manages several repositories in tabs and keeps per-tab state', async () =>
     }, repoPath);
   }
 
+  /** Horizontal position of the action cluster relative to the top bar. */
+  async function actionsPosition(): Promise<{ x: number; rightGap: number }> {
+    const topbar = await page.locator('.topbar').boundingBox();
+    const actions = await page.locator('.topbar-actions').boundingBox();
+    if (!topbar || !actions) throw new Error('top bar is not rendered');
+    return {
+      x: Math.round(actions.x),
+      rightGap: Math.round(topbar.x + topbar.width - (actions.x + actions.width)),
+    };
+  }
+
   try {
     // 1. First repository: one tab, active, reflected in the window title.
     await page.locator('.recent-item').first().click();
@@ -45,6 +59,8 @@ test('manages several repositories in tabs and keeps per-tab state', async () =>
     await expect(page.locator('.repo-tab.active')).toContainText(repoBName);
     await expect(page.locator('.repo-name')).toHaveText(repoBName);
     await expect(page).toHaveTitle(`${repoBName} — GitDesk`);
+    const positionB = await actionsPosition();
+    expect(positionB.rightGap).toBe(12);
 
     // 3. Background tabs still refresh: editing A shows a badge on A's tab.
     writeFile(repoA, 'a.txt', 'one\ntwo\nthree\nchanged in background\n');
@@ -71,6 +87,8 @@ test('manages several repositories in tabs and keeps per-tab state', async () =>
     await tabA.locator('.repo-tab-main').click();
     await expect(draftA).toHaveValue('draft for A');
     await expect(page.locator('.error-banner')).toHaveCount(0);
+    // A's branch label is much shorter than B's, yet the actions do not move.
+    expect(await actionsPosition()).toEqual(positionB);
 
     // 5. Opening a repository that is already open focuses its tab instead of duplicating it.
     await chooseRepo(repoA);
