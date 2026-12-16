@@ -33,6 +33,7 @@ import type {
   OperationKind,
   OperationPhase,
   OperationProgress,
+  PullMode,
   RepoInfo,
   StatusReport,
 } from '@gitdesk/git-core';
@@ -73,7 +74,7 @@ export interface TabState {
   error: ErrorInfo | null;
   commitMessage: string;
   amend: boolean;
-  pullMode: 'ff-only' | 'merge';
+  pullMode: PullMode;
   selectedCommitHash: string | null;
   commitDetail: CommitDetail | null;
   commitLoading: boolean;
@@ -97,6 +98,32 @@ export interface AppState {
   globalError: ErrorInfo | null;
 }
 
+/** localStorage key for the app-wide pull preference. */
+const PULL_MODE_KEY = 'gitdesk.pullMode';
+
+/**
+ * Pull preference last chosen in the toolbar. It is app-wide (shared by new
+ * tabs and kept across restarts) because "how I pull" is a personal habit
+ * rather than a per-repository setting. Defaults to rebase.
+ */
+function loadPreferredPullMode(): PullMode {
+  try {
+    const raw = window.localStorage.getItem(PULL_MODE_KEY);
+    if (raw === 'ff-only' || raw === 'merge' || raw === 'rebase') return raw;
+  } catch {
+    // Storage unavailable: fall back to the default silently.
+  }
+  return 'rebase';
+}
+
+function savePreferredPullMode(mode: PullMode): void {
+  try {
+    window.localStorage.setItem(PULL_MODE_KEY, mode);
+  } catch {
+    // A failed preference write must not break the pull itself.
+  }
+}
+
 /** Builds a fresh tab state for a newly opened repository. */
 function createTabState(repo: RepoInfo): TabState {
   return {
@@ -112,7 +139,7 @@ function createTabState(repo: RepoInfo): TabState {
     error: null,
     commitMessage: '',
     amend: false,
-    pullMode: 'ff-only',
+    pullMode: loadPreferredPullMode(),
     selectedCommitHash: null,
     commitDetail: null,
     commitLoading: false,
@@ -714,7 +741,8 @@ export function setAmend(value: boolean): void {
   patchTab(repoId, patch);
 }
 
-export function setPullMode(mode: 'ff-only' | 'merge'): void {
+export function setPullMode(mode: PullMode): void {
+  savePreferredPullMode(mode);
   const repoId = activeRepoId();
   if (repoId) patchTab(repoId, { pullMode: mode });
 }

@@ -4,7 +4,7 @@
 
 GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进程中执行，渲染进程只负责界面；写操作按仓库串行、可取消，后台进程崩溃会自动拉起并恢复已打开的仓库。目标是从架构上规避同类客户端常见的界面冻结与整体崩溃。
 
-> 当前版本：**0.1.0（MVP）**。Windows 上已完成构建、单元/集成测试（45 条）、Playwright E2E（4 条，含多仓库标签页）与性能基准；NSIS 安装包与 portable 包已实际验证：向导可完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`），安装后的应用、便携版与 `win-unpacked/GitDesk.exe` 均可正常启动（默认沙箱开启）。安装包未签名，首次运行可能触发 SmartScreen 提示；macOS 仅提供打包配置，未在 macOS 实机生成产物。
+> 当前版本：**0.1.0（MVP）**。Windows 上已完成构建、单元/集成测试（47 条）、Playwright E2E（4 条，含多仓库标签页）与性能基准；NSIS 安装包与 portable 包已实际验证：向导可完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`），安装后的应用、便携版与 `win-unpacked/GitDesk.exe` 均可正常启动（默认沙箱开启）。安装包未签名，首次运行可能触发 SmartScreen 提示；macOS 仅提供打包配置，未在 macOS 实机生成产物。
 
 ---
 
@@ -14,7 +14,7 @@ GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进�
 - **变更**：基于 `git status --porcelain=v2 -z` 的解析（含重命名、未跟踪、冲突文件）；文件级暂存 / 取消暂存 / 全部暂存；提交与 amend；统一 diff 查看（行号、增删着色、重命名提示、二进制占位、超长提示）；用系统默认程序打开文件。
 - **历史**：提交图（lane 布局，绘制分叉/合并连线）、每页 500 条的分页加载（引擎缓存上限 5000 条）、引用标签（HEAD / 本地分支 / 远程分支 / tag）、提交详情与单文件 diff。
 - **分支**：本地分支列表、切换、新建并切换、删除（非强制；未合并分支由 git 拒绝，错误显示在错误条中）。
-- **远程**：Fetch（`--all --prune`）、Pull（仅快进 / 合并两种模式）、Push（无 upstream 时确认后 `-u origin <branch>`）；进度实时显示，可取消。
+- **远程**：Fetch（`--all --prune`）、Pull（工具栏可选仅快进 / 合并 / 变基三种方式，分别对应 `--ff-only` / `--no-rebase --no-edit` / `--rebase`；默认变基，选择一次后作为全局偏好保留到后续标签页与应用重启）、Push（无 upstream 时确认后 `-u origin <branch>`）；进度实时显示，可取消。
 - **自动刷新**：监听工作区（300ms 防抖，写操作进行期间暂停），并保留手动刷新；深浅色随系统；中文界面。
 
 ### 不在 MVP 范围内
@@ -140,12 +140,12 @@ E2E 测试会通过 `GITDESK_USER_DATA` 使用工作区内的 `.e2e-tmp/` 作为
 
 ### 测试
 
-- `packages/git-core/tests`：**45 个测试**（27 个单元 + 18 个集成），覆盖 porcelain v2 / log / diff / 分支解析、lane 图布局、真实仓库的暂存与提交、amend、分页、取消、Unborn 仓库、分支创建/切换/删除、bare remote 的 push/fetch/pull、目录监听等。
+- `packages/git-core/tests`：**47 个测试**（27 个单元 + 20 个集成），覆盖 porcelain v2 / log / diff / 分支解析、lane 图布局、真实仓库的暂存与提交、amend、分页、取消、Unborn 仓库、分支创建/切换/删除、bare remote 的 push/fetch/pull（含仅快进、合并与变基三种拉取方式）、目录监听等。
 - `apps/desktop/tests/e2e`：**4 条 E2E**：
-  1. 打开最近仓库 → 查看 diff → 暂存并提交 → amend → 重启后最近仓库仍在（6.1s）
-  2. 新建并切换分支 → 提交 → 删除未合并分支被拒绝 → 删除已合并分支成功（10.4s）
-  3. 杀掉 git worker 进程 → 自动重启并恢复仓库 → 继续提交成功（5.6s）
-  4. 打开两个仓库为标签页 → 后台标签监听并显示更改数 → 各标签保留独立导航与提交草稿 → 重复打开聚焦已有标签 → 关闭标签后回落并回到欢迎页（4.8s）
+  1. 打开最近仓库 → 查看 diff → 暂存并提交 → amend → 重启后最近仓库与拉取偏好仍在（7.7s）
+  2. 新建并切换分支 → 提交 → 删除未合并分支被拒绝 → 删除已合并分支成功（12.0s）
+  3. 杀掉 git worker 进程 → 自动重启并恢复仓库 → 继续提交成功（5.1s）
+  4. 打开两个仓库为标签页 → 后台标签监听并显示更改数 → 各标签保留独立导航与提交草稿 → 重复打开聚焦已有标签 → 关闭标签后回落并回到欢迎页（4.7s）
 
 ### 性能基准（本机实测）
 
@@ -203,7 +203,7 @@ engine.dispose();
 |---|---|
 | 仓库 | `openRepo({ path })`、`closeRepo({ repoId })`、`refresh({ repoId })` |
 | 读取 | `getStatus({ repoId })`、`getLog({ repoId, cursor?, limit? })`、`getDiff({ repoId, path, staged? })`、`getCommit({ repoId, hash })`、`getCommitDiff({ repoId, hash, path })`、`listBranches({ repoId })` |
-| 写操作 | `stage({ repoId, paths })`、`unstage({ repoId, paths })`、`commit({ repoId, message, amend? })`、`checkout({ repoId, branch })`、`createBranch({ repoId, name, checkout? })`、`deleteBranch({ repoId, name })`、`fetch({ repoId })`、`pull({ repoId, mode: 'ff-only' \| 'merge' })`、`push({ repoId, setUpstream? })` |
+| 写操作 | `stage({ repoId, paths })`、`unstage({ repoId, paths })`、`commit({ repoId, message, amend? })`、`checkout({ repoId, branch })`、`createBranch({ repoId, name, checkout? })`、`deleteBranch({ repoId, name })`、`fetch({ repoId })`、`pull({ repoId, mode: 'ff-only' \| 'merge' \| 'rebase' })`（省略 mode 时为 ff-only；界面默认 rebase）、`push({ repoId, setUpstream? })` |
 | 控制 | `cancel({ opId })` |
 
 - 写操作按仓库串行执行，**立即**返回 `{ opId }`；结果通过 `operation` 事件给出：`start → progress* → done | error | cancelled`。`progress` 包含百分比（能解析时）和一行原始文本（来自 git 的 `--progress` 输出）；失败事件带 `error` 与 `stderrTail`。
@@ -267,7 +267,7 @@ Windows 实测（2026-12，Windows 10.0.26300.0）：`pnpm package:win` 成功�
 | 提示「该文件夹不是 Git 仓库」 | 确认选择的是工作区目录（或其子目录），而不是父目录；裸仓库不支持 |
 | 写操作失败且 stderr 含 `index.lock` | 另一个 git 进程正在运行或上次异常退出；确认没有其它 git 进程后再决定是否手工删除 `.git/index.lock`（应用不会自动删除） |
 | fetch / push 认证失败或卡住 | 终端提示已禁用；配置 credential helper 或 SSH agent / 密钥 |
-| pull 提示无法快进 | 选择「合并」模式，或先手工 rebase/合并 |
+| pull 提示无法快进 | 在工具栏把拉取方式切到「合并」或「变基」，或先手工 rebase/合并；变基遇到本地未提交改动或冲突时会报错并保留现场，需要先提交/暂存或按提示在终端处理后再拉取 |
 | 打包时下载 NSIS / 7zip 等工具超时（GitHub 不可达） | 先设置环境变量 `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`，再运行 `pnpm package:win` |
 | Electron 启动即退出、无任何日志（退出码 2147483651 / 0x80000003） | 运行 `icacls <exe>`，若显示 `Mandatory Label\Low`，说明文件继承自 Low 完整性目录：复制到普通目录，或执行 `icacls <目录> /setintegritylevel (OI)(CI)Medium /T`。发布包默认不需要 `--no-sandbox` |
 | NSIS 安装过程中提示「GitDesk 无法关闭，请手动关闭它」且安装目录没有生成 | 同上：安装包继承了 Low 完整性标签，无法写入 `%LOCALAPPDATA%\Programs`；对安装包所在目录做 Medium 标签修复后重试 |

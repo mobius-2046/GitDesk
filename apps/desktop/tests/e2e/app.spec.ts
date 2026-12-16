@@ -79,6 +79,10 @@ test('opens a recent repo, shows diffs, commits, amends and remembers the repo',
     expect(git(['log', '-1', '--pretty=%s'], repo)).toBe('second commit amended');
     expect(git(['rev-list', '--count', 'HEAD'], repo)).toBe('2');
 
+    // The pull strategy is a remembered preference, shared across restarts.
+    await page.getByLabel('拉取方式').selectOption('merge');
+    await expect(page.getByLabel('拉取方式')).toHaveValue('merge');
+
     expect(pageErrors).toEqual([]);
   } finally {
     await launched.app.close();
@@ -88,6 +92,7 @@ test('opens a recent repo, shows diffs, commits, amends and remembers the repo',
   launched = await launchApp(userData);
   try {
     await openFirstRecent(launched.page, repo);
+    await expect(launched.page.getByLabel('拉取方式')).toHaveValue('merge');
     await expect(launched.page.locator('.commit-row', { hasText: 'second commit amended' })).toBeVisible();
     expect(launched.pageErrors).toEqual([]);
   } finally {

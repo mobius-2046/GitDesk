@@ -64,11 +64,15 @@ export function TopBar(): React.JSX.Element | null {
           value={pullMode}
           disabled={busy}
           aria-label="拉取方式"
-          title="仅快进：分叉时拒绝拉取；合并：产生 merge commit"
-          onChange={(e) => setPullMode(e.target.value === 'merge' ? 'merge' : 'ff-only')}
+          title="仅快进：分叉时拒绝拉取；合并：产生 merge commit；变基：把本地提交 rebase 到远端之上（记忆所选方式）"
+          onChange={(e) => {
+            const value = e.target.value;
+            setPullMode(value === 'merge' ? 'merge' : value === 'rebase' ? 'rebase' : 'ff-only');
+          }}
         >
           <option value="ff-only">仅快进</option>
           <option value="merge">合并</option>
+          <option value="rebase">变基</option>
         </select>
         <button
           className="btn"

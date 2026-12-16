@@ -116,6 +116,46 @@ describe('engine: remotes', () => {
     expect(bareHead).toMatch(/^Merge/);
   }, 60000);
 
+  it('rebases local commits onto the upstream in rebase mode', async () => {
+    // Remote moves ahead.
+    writeFile(dirB, 'b.txt', 'remote\n');
+    await runOp(t.engine, t.events, 'stage', { repoId: repoB, paths: ['b.txt'] });
+    await runOp(t.engine, t.events, 'commit', { repoId: repoB, message: 'remote work' });
+    await runOp(t.engine, t.events, 'push', { repoId: repoB, setUpstream: false });
+    const remoteCommit = git(['rev-parse', 'HEAD'], dirB).trim();
+
+    // Local A commits without pulling, creating a divergence.
+    writeFile(dirA, 'a.txt', 'one\nlocal\n');
+    await runOp(t.engine, t.events, 'stage', { repoId: repoA, paths: ['a.txt'] });
+    await runOp(t.engine, t.events, 'commit', { repoId: repoA, message: 'local work' });
+    const localBefore = git(['rev-parse', 'HEAD'], dirA).trim();
+
+    await runOp(t.engine, t.events, 'pull', { repoId: repoA, mode: 'rebase' });
+
+    const status = await call<StatusReport>(t.engine, 'getStatus', { repoId: repoA });
+    expect(status.head.branch).toBe('main');
+    expect(status.upstream).toEqual({ name: 'origin/main', ahead: 1, behind: 0 });
+    expect(status.operationInProgress).toBeUndefined();
+
+    // The local commit was replayed on top of the remote commit: linear history, no merge commit.
+    const log = await call<LogPage>(t.engine, 'getLog', { repoId: repoA, limit: 5 });
+    expect(log.commits[0].subject).toBe('local work');
+    expect(log.commits[0].parents).toEqual([remoteCommit]);
+    expect(log.commits[1].hash).toBe(remoteCommit);
+    expect(git(['rev-parse', 'HEAD'], dirA).trim()).not.toBe(localBefore);
+    expect(git(['rev-list', '--count', 'HEAD'], dirA).trim()).toBe('3');
+    expect(fs.readFileSync(path.join(dirA, 'a.txt'), 'utf8').replace(/\r\n/g, '\n')).toBe(
+      'one\nlocal\n'
+    );
+    expect(fs.existsSync(path.join(dirA, 'b.txt'))).toBe(true);
+  }, 60000);
+
+  it('rejects an unknown pull mode without starting an operation', async () => {
+    await expect(
+      call(t.engine, 'pull', { repoId: repoA, mode: 'bogus' })
+    ).rejects.toThrow(/不支持的拉取方式/);
+  });
+
   it('requires setUpstream when a new branch has no upstream', async () => {
     await runOp(t.engine, t.events, 'createBranch', {
       repoId: repoA,

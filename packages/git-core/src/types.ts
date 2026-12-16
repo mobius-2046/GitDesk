@@ -17,6 +17,14 @@ export type OperationKind =
   | 'pull'
   | 'push';
 
+/**
+ * Pull strategy used by `pull`:
+ * - 'ff-only': refuse to pull when local and upstream have diverged
+ * - 'merge': integrate upstream with a merge commit (--no-rebase --no-edit)
+ * - 'rebase': replay local commits on top of upstream (--rebase)
+ */
+export type PullMode = 'ff-only' | 'merge' | 'rebase';
+
 export type OperationPhase = 'start' | 'progress' | 'done' | 'error' | 'cancelled';
 
 export interface OperationProgress {

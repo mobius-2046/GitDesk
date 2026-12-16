@@ -31,6 +31,7 @@ import type {
   OperationKind,
   OperationPhase,
   OperationProgress,
+  PullMode,
   RepoChangeHint,
   RepoInfo,
   StatusReport,
@@ -206,7 +207,7 @@ class GitEngineImpl implements GitEngine {
       }
       case 'pull': {
         const ctx = this.requireRepo(requireString(params, 'repoId'));
-        const mode: 'ff-only' | 'merge' = params.mode === 'merge' ? 'merge' : 'ff-only';
+        const mode = requirePullMode(params);
         const opId = this.startOperation(ctx, 'pull', (op) => this.runPull(ctx, op, mode));
         return { opId };
       }
@@ -842,12 +843,16 @@ class GitEngineImpl implements GitEngine {
   private async runPull(
     ctx: RepoContext,
     op: ActiveOperation,
-    mode: 'ff-only' | 'merge'
+    mode: PullMode
   ): Promise<void> {
-    const args =
-      mode === 'ff-only'
-        ? ['pull', '--ff-only', '--progress']
-        : ['pull', '--no-rebase', '--no-edit', '--progress'];
+    let args: string[];
+    if (mode === 'ff-only') {
+      args = ['pull', '--ff-only', '--progress'];
+    } else if (mode === 'rebase') {
+      args = ['pull', '--rebase', '--progress'];
+    } else {
+      args = ['pull', '--no-rebase', '--no-edit', '--progress'];
+    }
     await this.opRun(ctx, op, args);
   }
 
@@ -1102,6 +1107,14 @@ function requireString(params: Params, key: string): string {
     throw new GitError(`参数 ${key} 必须是非空字符串`);
   }
   return v;
+}
+
+/** Validates the optional pull strategy; omitting it keeps the safe ff-only default. */
+function requirePullMode(params: Params): PullMode {
+  const v = params.mode;
+  if (v === undefined || v === 'ff-only') return 'ff-only';
+  if (v === 'merge' || v === 'rebase') return v;
+  throw new GitError(`不支持的拉取方式：${String(v)}`);
 }
 
 function requireStringArray(params: Params, key: string): string[] {
