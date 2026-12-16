@@ -17,7 +17,7 @@ export interface RecentRepo {
   lastOpenedAt: number;
 }
 
-export type MenuAction = 'open-repo' | 'refresh';
+export type MenuAction = 'open-repo' | 'close-tab' | 'refresh';
 
 /**
  * Everything the main process may push to the renderer:

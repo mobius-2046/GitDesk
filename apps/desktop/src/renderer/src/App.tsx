@@ -1,24 +1,26 @@
 import { useEffect } from 'react';
-import { initApp, useAppStore } from './stores/appStore';
+import { activeTabOf, initApp, useAppStore } from './stores/appStore';
 import { RepoShell } from './components/RepoShell';
 import { Welcome } from './components/Welcome';
 
 /**
- * Top-level view switch: welcome/recents until a repository is open, then the
- * three-pane repository shell. The window title follows the open repo.
+ * Top-level view switch: welcome/recents until at least one repository tab is
+ * open, then the repository shell for the active tab. Keying the shell by
+ * repository id resets per-tab view state (scroll position, virtualized list
+ * offsets, local input fields) on every tab switch.
  */
 export function App(): React.JSX.Element {
   const booted = useAppStore((s) => s.booted);
-  const repo = useAppStore((s) => s.repo);
+  const activeRepo = useAppStore((s) => activeTabOf(s)?.repo ?? null);
 
   useEffect(() => {
     void initApp();
   }, []);
 
   useEffect(() => {
-    document.title = repo ? `${repo.name} — GitDesk` : 'GitDesk';
-  }, [repo]);
+    document.title = activeRepo ? `${activeRepo.name} — GitDesk` : 'GitDesk';
+  }, [activeRepo]);
 
   if (!booted) return <div className="splash">正在启动 GitDesk…</div>;
-  return repo ? <RepoShell /> : <Welcome />;
+  return activeRepo ? <RepoShell key={activeRepo.repoId} /> : <Welcome />;
 }

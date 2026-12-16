@@ -1,4 +1,4 @@
-import { clearError, useAppStore } from '../stores/appStore';
+import { activeTabOf, clearError, useAppStore } from '../stores/appStore';
 
 /**
  * Dismissible error banner. Technical diagnostics (git stderr tail + the
@@ -6,7 +6,9 @@ import { clearError, useAppStore } from '../stores/appStore';
  * while the cause is still one click away.
  */
 export function ErrorBanner(): React.JSX.Element | null {
-  const error = useAppStore((s) => s.error);
+  // App-level errors (e.g. the repository picker failed) take precedence over
+  // the active tab's error, so a failed "open in new tab" is never hidden.
+  const error = useAppStore((s) => s.globalError ?? activeTabOf(s)?.error ?? null);
   if (!error) return null;
   return (
     <div className="error-banner" role="alert">

@@ -4,13 +4,13 @@
 
 GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进程中执行，渲染进程只负责界面；写操作按仓库串行、可取消，后台进程崩溃会自动拉起并恢复已打开的仓库。目标是从架构上规避同类客户端常见的界面冻结与整体崩溃。
 
-> 当前版本：**0.1.0（MVP）**。Windows 上已完成构建、单元/集成测试（45 条）、Playwright E2E（3 条）与性能基准；NSIS 安装包与 portable 包已实际验证：向导可完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`），安装后的应用、便携版与 `win-unpacked/GitDesk.exe` 均可正常启动（默认沙箱开启）。安装包未签名，首次运行可能触发 SmartScreen 提示；macOS 仅提供打包配置，未在 macOS 实机生成产物。
+> 当前版本：**0.1.0（MVP）**。Windows 上已完成构建、单元/集成测试（45 条）、Playwright E2E（4 条，含多仓库标签页）与性能基准；NSIS 安装包与 portable 包已实际验证：向导可完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`），安装后的应用、便携版与 `win-unpacked/GitDesk.exe` 均可正常启动（默认沙箱开启）。安装包未签名，首次运行可能触发 SmartScreen 提示；macOS 仅提供打包配置，未在 macOS 实机生成产物。
 
 ---
 
 ## 功能
 
-- **仓库**：打开本地仓库（目录选择对话框）、最近仓库列表持久化（`userData/recents.json`，最多 12 条）、手动刷新。
+- **仓库与标签页**：同时打开多个本地仓库，以标签页切换（「+」或文件菜单“打开仓库…”新增，× 或中键关闭，重复打开同一仓库会聚焦已有标签）；每个标签独立保留导航、选择、diff 与提交草稿，后台标签通过同一后台进程继续监听并刷新（标签上显示未提交更改数）；最近仓库列表持久化（`userData/recents.json`，最多 12 条）、手动刷新。
 - **变更**：基于 `git status --porcelain=v2 -z` 的解析（含重命名、未跟踪、冲突文件）；文件级暂存 / 取消暂存 / 全部暂存；提交与 amend；统一 diff 查看（行号、增删着色、重命名提示、二进制占位、超长提示）；用系统默认程序打开文件。
 - **历史**：提交图（lane 布局，绘制分叉/合并连线）、每页 500 条的分页加载（引擎缓存上限 5000 条）、引用标签（HEAD / 本地分支 / 远程分支 / tag）、提交详情与单文件 diff。
 - **分支**：本地分支列表、切换、新建并切换、删除（非强制；未合并分支由 git 拒绝，错误显示在错误条中）。
@@ -19,7 +19,7 @@ GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进�
 
 ### 不在 MVP 范围内
 
-行级 / hunk 暂存、交互式 rebase、stash、冲突解决 UI、子模块与 worktree 管理、Git LFS 界面、内置凭据输入、force push、多仓库标签页、自动更新、代码签名与公证、自定义应用图标（目前为 Electron 默认图标）。Linux 未提供构建脚本。
+行级 / hunk 暂存、交互式 rebase、stash、冲突解决 UI、子模块与 worktree 管理、Git LFS 界面、内置凭据输入、force push、自动更新、代码签名与公证、自定义应用图标（目前为 Electron 默认图标）。Linux 未提供构建脚本。
 
 ---
 
@@ -44,7 +44,7 @@ GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进�
 ```
 
 - **`packages/git-core`** 不依赖 Electron 或 React，是可独立复用的 Git 引擎：请求 / 响应加事件回调，没有界面与传输层假设。Worker 只是它的一个适配器（`apps/desktop/src/worker/index.ts`），后续也可以被 DSH 插件或其他宿主直接调用。
-- **主进程** 负责窗口、菜单、系统对话框、最近仓库，以及托管 Worker（崩溃后按退避策略自动重启；重启后重新打开之前打开的仓库，并通知界面刷新）。
+- **主进程** 负责窗口、菜单、系统对话框、最近仓库，以及托管 Worker（崩溃后按退避策略自动重启；重启后重新打开所有已打开标签页对应的仓库，并通知界面刷新）。
 - **渲染进程** 启用 `contextIsolation` 与 `sandbox`，禁用 `nodeIntegration`，只通过 preload 暴露的 `window.gitdesk` 通信。
 
 ### 目录结构
@@ -124,7 +124,7 @@ node node_modules/electron/install.js
 | `pnpm test` | git-core 全部单元/集成测试 + 校验 git-core 不依赖 Electron/React |
 | `pnpm test:unit` | 仅单元测试 |
 | `pnpm test:integration` | 仅集成测试（真实 git 仓库、bare remote、文件监听） |
-| `pnpm test:e2e` | 构建 desktop 后用 Playwright 驱动 Electron 跑端到端测试（3 条） |
+| `pnpm test:e2e` | 构建 desktop 后用 Playwright 驱动 Electron 跑端到端测试（4 条） |
 | `pnpm bench` | 20k 提交 / 5k 文件基准仓库上的性能基准（首次会先生成仓库，约 16 秒） |
 | `pnpm soak` | 10 分钟内存 soak（`GITDESK_SOAK_MS` 可改时长），超阈值返回非零 |
 | `pnpm package:win` | 构建 Windows NSIS 安装包与 portable 包到 `apps/desktop/release/` |
@@ -141,10 +141,11 @@ E2E 测试会通过 `GITDESK_USER_DATA` 使用工作区内的 `.e2e-tmp/` 作为
 ### 测试
 
 - `packages/git-core/tests`：**45 个测试**（27 个单元 + 18 个集成），覆盖 porcelain v2 / log / diff / 分支解析、lane 图布局、真实仓库的暂存与提交、amend、分页、取消、Unborn 仓库、分支创建/切换/删除、bare remote 的 push/fetch/pull、目录监听等。
-- `apps/desktop/tests/e2e`：**3 条 E2E**：
-  1. 打开最近仓库 → 查看 diff → 暂存并提交 → amend → 重启后最近仓库仍在（7.0s）
-  2. 新建并切换分支 → 提交 → 删除未合并分支被拒绝 → 删除已合并分支成功（12.0s）
-  3. 杀掉 git worker 进程 → 自动重启并恢复仓库 → 继续提交成功（5.2s）
+- `apps/desktop/tests/e2e`：**4 条 E2E**：
+  1. 打开最近仓库 → 查看 diff → 暂存并提交 → amend → 重启后最近仓库仍在（6.1s）
+  2. 新建并切换分支 → 提交 → 删除未合并分支被拒绝 → 删除已合并分支成功（10.4s）
+  3. 杀掉 git worker 进程 → 自动重启并恢复仓库 → 继续提交成功（5.6s）
+  4. 打开两个仓库为标签页 → 后台标签监听并显示更改数 → 各标签保留独立导航与提交草稿 → 重复打开聚焦已有标签 → 关闭标签后回落并回到欢迎页（4.8s）
 
 ### 性能基准（本机实测）
 
@@ -229,6 +230,7 @@ engine.dispose();
 
 - 只支持**非裸仓库**（打开裸仓库会报错）；支持尚无提交的仓库（空历史 + 未跟踪文件，可直接首次提交）。
 - 仓库路径可以是仓库的子目录，打开时会解析到顶层目录；最近仓库记录的是顶层路径。
+- 多仓库标签页中，各仓库的状态、写操作队列与目录监听相互独立；关闭标签会取消该仓库进行中的写操作（有操作时会先确认）并释放后台上下文；打开的标签页不跨应用重启保留。
 - 处于 **merge / rebase 进行中** 时界面显示只读提示并阻止提交；其它写操作若被 git 拒绝，会把原始错误展示出来。
 - 暂存/取消暂存是文件级的；不支持只暂存部分 hunk。
 - 超长 diff（5000 行 / 1MB）会被截断并提示；二进制文件显示占位提示。

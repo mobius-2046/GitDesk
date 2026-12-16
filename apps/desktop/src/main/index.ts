@@ -84,6 +84,13 @@ function buildMenu(): Menu {
           click: () => sendMenu('open-repo'),
         },
         {
+          label: '关闭标签页',
+          // Cmd+W stays the standard window-close shortcut on macOS; other
+          // platforms use it for the tab strip, like a browser.
+          ...(isMac ? {} : { accelerator: 'CmdOrCtrl+W' }),
+          click: () => sendMenu('close-tab'),
+        },
+        {
           label: '刷新',
           accelerator: 'CmdOrCtrl+R',
           click: () => sendMenu('refresh'),

@@ -1171,6 +1171,120 @@ button:disabled {
   text-align: center;
 }
 
+/* --------------------------------------------------------------- repo tabs */
+
+.repo-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 38px;
+  padding: 6px 10px 0;
+  flex-shrink: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--border);
+}
+.repo-tab {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 120px;
+  max-width: 240px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  color: var(--text-muted);
+}
+.repo-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.repo-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--border);
+  color: var(--text);
+}
+.repo-tab-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 4px 0 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.repo-tab-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+.repo-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.repo-tab-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.repo-tab-op {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 1;
+}
+.repo-tab-close {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  font-size: 15px;
+  line-height: 1;
+}
+.repo-tab-add {
+  align-self: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  margin-left: 2px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.repo-tab-add:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.repo-tab-add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 @media (max-width: 1180px) {
   .repo-path,
   .commit-author {

@@ -1,28 +1,31 @@
-import { setActiveTab, useAppStore } from '../stores/appStore';
+import { setActiveTab, useActiveTab } from '../stores/appStore';
 import { operationLabel } from '../utils';
 import { ChangesView } from './ChangesView';
 import { DetailPane } from './DetailPane';
 import { ErrorBanner } from './ErrorBanner';
 import { HistoryView } from './HistoryView';
 import { Sidebar } from './Sidebar';
+import { TabBar } from './TabBar';
 import { TopBar } from './TopBar';
 
 /**
- * Repository shell: top bar (operations), left branch sidebar, center list
- * (history or changes), right detail/diff pane. While a merge/rebase is in
- * progress the mutation controls are disabled and a read-only banner explains
- * how to finish it in a terminal.
+ * Repository shell for the active tab: repository tab strip, top bar
+ * (operations), left branch sidebar, center list (history or changes), right
+ * detail/diff pane. While a merge/rebase is in progress the mutation controls
+ * are disabled and a read-only banner explains how to finish it in a terminal.
  */
 export function RepoShell(): React.JSX.Element | null {
-  const repo = useAppStore((s) => s.repo);
-  const activeTab = useAppStore((s) => s.activeTab);
-  const status = useAppStore((s) => s.status);
-  if (!repo) return null;
+  const tab = useActiveTab();
+  if (!tab) return null;
+  const repo = tab.repo;
+  const activeTab = tab.activeTab;
+  const status = tab.status;
   const inProgress = status?.operationInProgress;
   const blocked = !!inProgress;
   const changedCount = status?.files.length ?? 0;
   return (
     <div className="app">
+      <TabBar />
       <TopBar />
       <ErrorBanner />
       {inProgress && (

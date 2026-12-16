@@ -5,7 +5,7 @@ import {
   setCommitMessage,
   stagePaths,
   unstagePaths,
-  useAppStore,
+  useActiveTab,
 } from '../stores/appStore';
 import { operationLabel } from '../utils';
 
@@ -17,12 +17,10 @@ import { operationLabel } from '../utils';
  * disabled while an operation runs or while a merge/rebase is in progress;
  * "提交" requires a non-empty message and either staged files or amend.
  */
-export function ChangesView({ blocked }: { blocked: boolean }): React.JSX.Element {
-  const status = useAppStore((s) => s.status);
-  const op = useAppStore((s) => s.op);
-  const commitMessage = useAppStore((s) => s.commitMessage);
-  const amend = useAppStore((s) => s.amend);
-  const diffTarget = useAppStore((s) => s.diffTarget);
+export function ChangesView({ blocked }: { blocked: boolean }): React.JSX.Element | null {
+  const tab = useActiveTab();
+  if (!tab) return null;
+  const { status, op, commitMessage, amend, diffTarget } = tab;
   const busy = !!op || blocked;
   const files = status?.files ?? [];
   const staged = files.filter((f) => f.staged);

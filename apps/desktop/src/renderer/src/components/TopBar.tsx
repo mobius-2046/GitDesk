@@ -5,20 +5,19 @@ import {
   pushRemote,
   refreshAll,
   setPullMode,
-  useAppStore,
+  useActiveTab,
 } from '../stores/appStore';
 import { operationLabel } from '../utils';
 
 /**
- * Top bar: repository identity, current branch + upstream drift, the remote
- * actions (fetch / pull / push), and the live operation strip with cancel.
+ * Top bar for the active tab: repository identity, current branch + upstream
+ * drift, the remote actions (fetch / pull / push), and the live operation
+ * strip with cancel.
  */
 export function TopBar(): React.JSX.Element | null {
-  const repo = useAppStore((s) => s.repo);
-  const status = useAppStore((s) => s.status);
-  const op = useAppStore((s) => s.op);
-  const pullMode = useAppStore((s) => s.pullMode);
-  if (!repo) return null;
+  const tab = useActiveTab();
+  if (!tab) return null;
+  const { repo, status, op, pullMode } = tab;
   const head = status?.head;
   const blocked = !!status?.operationInProgress;
   const busy = !!op || blocked;

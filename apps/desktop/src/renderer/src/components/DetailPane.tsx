@@ -1,7 +1,7 @@
 import {
   selectCommitFile,
   setError,
-  useAppStore,
+  useActiveTab,
 } from '../stores/appStore';
 import { formatDateTime } from '../utils';
 import { DiffView } from './DiffView';
@@ -18,23 +18,27 @@ async function copyText(text: string): Promise<void> {
  * Right-hand pane: commit metadata + changed-file list for a selected commit,
  * or the diff header for a working-tree file, followed by the diff viewer.
  */
-export function DetailPane({ repoRoot }: { repoRoot: string }): React.JSX.Element {
-  const target = useAppStore((s) => s.diffTarget);
-  const diff = useAppStore((s) => s.diff);
-  const diffLoading = useAppStore((s) => s.diffLoading);
-  const diffError = useAppStore((s) => s.diffError);
-  const detail = useAppStore((s) => s.commitDetail);
-  const commitLoading = useAppStore((s) => s.commitLoading);
-  const selectedCommitHash = useAppStore((s) => s.selectedCommitHash);
+export function DetailPane({ repoRoot }: { repoRoot: string }): React.JSX.Element | null {
+  const tab = useActiveTab();
+  const target = tab?.diffTarget ?? null;
+  const diff = tab?.diff ?? null;
+  const diffLoading = tab?.diffLoading ?? false;
+  const diffError = tab?.diffError ?? null;
+  const detail = tab?.commitDetail ?? null;
+  const commitLoading = tab?.commitLoading ?? false;
+  const selectedCommitHash = tab?.selectedCommitHash ?? null;
+  const repoId = tab?.repo.repoId ?? null;
 
   const openInEditor = (): void => {
     if (!target || target.kind !== 'working') return;
     void window.gitdesk
       .invoke('openInEditor', { path: `${repoRoot}/${target.path}` })
       .catch((err: unknown) => {
-        setError('无法打开文件', err instanceof Error ? err.message : String(err));
+        setError('无法打开文件', err instanceof Error ? err.message : String(err), repoId);
       });
   };
+
+  if (!tab) return null;
 
   if (!target && !detail && !commitLoading && !selectedCommitHash) {
     return (

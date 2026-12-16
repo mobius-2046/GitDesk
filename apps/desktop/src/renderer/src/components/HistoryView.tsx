@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { loadMoreLog, selectCommit, useAppStore } from '../stores/appStore';
+import { loadMoreLog, selectCommit, useActiveTab } from '../stores/appStore';
 import { formatRelativeTime, ROW_HEIGHT } from '../utils';
 import { CommitGraphRow } from './CommitGraphRow';
 
@@ -9,11 +9,12 @@ import { CommitGraphRow } from './CommitGraphRow';
  * the DOM, so a 5000-commit history still scrolls smoothly. Reaching within
  * 30 rows of the end requests the next page from the worker.
  */
-export function HistoryView(): React.JSX.Element {
-  const commits = useAppStore((s) => s.commits);
-  const selected = useAppStore((s) => s.selectedCommitHash);
-  const loading = useAppStore((s) => s.logLoading);
-  const hasMore = useAppStore((s) => s.logHasMore);
+export function HistoryView(): React.JSX.Element | null {
+  const tab = useActiveTab();
+  const commits = tab?.commits ?? [];
+  const selected = tab?.selectedCommitHash ?? null;
+  const loading = tab?.logLoading ?? false;
+  const hasMore = tab?.logHasMore ?? false;
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: commits.length,
@@ -29,6 +30,8 @@ export function HistoryView(): React.JSX.Element {
       loadMoreLog();
     }
   }, [lastIndex, hasMore, loading, commits.length]);
+
+  if (!tab) return null;
 
   if (commits.length === 0) {
     return (

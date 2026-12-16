@@ -3,7 +3,7 @@ import {
   checkoutBranch,
   createAndCheckoutBranch,
   deleteBranch,
-  useAppStore,
+  useActiveTab,
 } from '../stores/appStore';
 
 /**
@@ -11,10 +11,10 @@ import {
  * out a new branch from the current HEAD, "×" deletes a non-current local
  * branch (git branch -d, never forced).
  */
-export function Sidebar({ blocked }: { blocked: boolean }): React.JSX.Element {
-  const branches = useAppStore((s) => s.branches);
-  const status = useAppStore((s) => s.status);
-  const op = useAppStore((s) => s.op);
+export function Sidebar({ blocked }: { blocked: boolean }): React.JSX.Element | null {
+  const tab = useActiveTab();
+  if (!tab) return null;
+  const { branches, status, op } = tab;
   const busy = !!op || blocked;
   const [name, setName] = useState('');
 
