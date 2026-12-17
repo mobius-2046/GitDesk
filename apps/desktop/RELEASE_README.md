@@ -1,15 +1,15 @@
-# GitDesk 0.3.0 发布说明
+# GitDesk 0.4.0 发布说明
 
 GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 SourceTree 的使用习惯），
-当前版本为 **0.3.0**，仅支持 Windows（macOS 目前只有打包配置，尚未在 macOS 实机构建验证）。
+当前版本为 **0.4.0**，仅支持 Windows（macOS 目前只有打包配置，尚未在 macOS 实机构建验证）。
 应用本身只依赖系统已安装的 Git，不内置 Git 运行时。
 
 ## 发布内容
 
 | 文件 | 说明 |
 |---|---|
-| `GitDesk-Setup-0.3.0.exe` | NSIS 安装向导（未签名）。可选择安装目录，创建桌面与开始菜单快捷方式 |
-| `GitDesk-Portable-0.3.0.exe` | 便携版（自解压后直接启动，不写入安装目录） |
+| `GitDesk-Setup-0.4.0.exe` | NSIS 安装向导（未签名）。可选择安装目录，创建桌面与开始菜单快捷方式 |
+| `GitDesk-Portable-0.4.0.exe` | 便携版（自解压后直接启动，不写入安装目录） |
 | `win-unpacked\GitDesk.exe` | 免安装的解包目录，可直接运行 |
 | `README.md` | 本文件：使用说明与版本变更记录 |
 
@@ -21,9 +21,9 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 
 ## 安装与启动
 
-1. 双击 `GitDesk-Setup-0.3.0.exe`，按向导选择“为当前用户安装”或“所有用户安装”，默认安装到
+1. 双击 `GitDesk-Setup-0.4.0.exe`，按向导选择“为当前用户安装”或“所有用户安装”，默认安装到
    `%LOCALAPPDATA%\Programs\GitDesk`，完成后可从桌面 / 开始菜单启动 **GitDesk**。
-2. 不想安装时可直接运行 `GitDesk-Portable-0.3.0.exe`，或运行 `win-unpacked\GitDesk.exe`。
+2. 不想安装时可直接运行 `GitDesk-Portable-0.4.0.exe`，或运行 `win-unpacked\GitDesk.exe`。
 3. 安装包未做代码签名，首次运行可能出现 Windows SmartScreen 提示：点击“更多信息”→“仍要运行”。
 4. 本应用为单实例：再次启动只会聚焦已有窗口。
 
@@ -45,6 +45,10 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 
 - “更改”页按“已暂存 / 未暂存”列出文件，支持单个暂存 / 取消暂存，以及全部暂存 / 全部取消暂存。
 - 点击文件查看统一 diff（行号、增删着色、重命名提示；二进制文件与超长文件有提示并按上限截断）。
+- 行级 / hunk 暂存：在未暂存或已暂存的文本 diff 中，勾选 hunk 标题前或改动行前的复选框，再点击顶部
+  「暂存所选行」/「取消暂存所选行」，只把选中改动应用到暂存区或从暂存区移除。差异在预览后发生变化时
+  会提示刷新并拒绝；二进制、超长 / 截断 diff、新建 / 删除 / 重命名 / 权限变更、符号链接与子模块
+  不支持按行暂存，请使用整文件暂存。
 - 在提交框输入信息，`Ctrl+Enter` 提交；勾选 amend 可改写上一条提交（会先确认）。
   暂存区为空时也可用 amend 修改上一条提交信息。
 
@@ -111,9 +115,11 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 
 ## 已知限制
 
-- 暂不支持：行级 / hunk 暂存、交互式 rebase、子模块与 worktree 管理、
+- 暂不支持：交互式 rebase、子模块与 worktree 管理、
   Git LFS 界面、内置凭据输入（依赖 Git 的 credential helper / SSH agent）、force push、
   自动更新、代码签名与公证、自定义应用图标（当前使用 Electron 默认图标）。
+- 行级 / hunk 暂存仅支持普通文本文件的修改；新建、删除、重命名、权限变更、二进制、超长 / 截断 diff、
+  符号链接与子模块仍需整文件暂存。
 - 合并或 rebase 中途退出应用后，重新打开仓库可在横幅继续或中止操作；也仍可在终端执行
   `git merge --continue` / `git rebase --continue` 或对应的 `--abort`。
 - Linux 未提供打包脚本。
@@ -137,6 +143,23 @@ GitDesk 是一个基于 Electron 的本地 Git 图形客户端（界面参考 So
 GitDesk 以 Apache License 2.0 开源许可发布（许可证全文见项目仓库根目录 `LICENSE`）。隐私声明见项目仓库 `PRIVACY.md`：应用不收集遥测，仅在用户发起 Git 操作时访问仓库配置的远程。
 
 ## 版本变更记录
+
+### 0.4.0 — 2026-12-17
+
+**功能**
+
+- 新增行级 / hunk 暂存：在未暂存或已暂存的文本 diff 中可勾选整个 hunk 或单个改动行，通过
+  「暂存所选行」/「取消暂存所选行」只应用选中改动；选择状态随文件与 diff 内容重置。
+- git-core 新增 `stageHunks`、`unstageHunks` 与 `getDiff` 的 `fingerprint` 字段；引擎校验路径、
+  选择参数与内容指纹，构造局部补丁并执行 `git apply --cached`（反向取消时加 `--reverse`）；
+  二进制、超大 / 截断、新建 / 删除 / 重命名 / 权限变更、符号链接与子模块使用整文件暂存。
+
+**构建与验证**
+
+- 核心单元/集成测试 72 条（30 单元 + 42 集成）通过；Playwright E2E 10 条通过
+  （新增行内单行暂存/取消与整块 hunk 暂存/取消两条用例）。
+- 重新打包 Windows 安装包与便携版（0.4.0，未签名）；已实测 `release/win-unpacked/GitDesk.exe`
+  在 Medium 完整性目录下无参数启动成功（默认沙箱开启）；0.4.0 未重新执行安装向导。
 
 ### 0.3.0 — 2026-12-16
 

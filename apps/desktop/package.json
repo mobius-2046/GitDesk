@@ -1,6 +1,6 @@
 {
   "name": "@gitdesk/desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "license": "Apache-2.0",
   "description": "GitDesk desktop app — Electron shell, preload bridge, git worker and React renderer",

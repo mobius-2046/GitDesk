@@ -14,6 +14,7 @@
  * - Closing a repository cancels its operations, closes its watcher and drops
  *   its caches.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,6 +29,7 @@ import type {
   EngineOptions,
   GitEvent,
   GraphCommit,
+  HunkSelection,
   InProgressOperation,
   LogPage,
   OperationEvent,
@@ -51,6 +53,7 @@ import {
 import { parseStatusV2 } from './parsers/statusV2';
 import { LOG_FORMAT, parseLogOutput, type RawCommit } from './parsers/log';
 import { clampHunks, parseUnifiedDiff } from './parsers/diff';
+import { buildHunkPatch } from './parsers/hunkPatch';
 import { parseBranches } from './parsers/branches';
 import { parseCommitFiles } from './parsers/commitFiles';
 import { parseStashList, STASH_FORMAT } from './parsers/stashes';
@@ -216,6 +219,26 @@ class GitEngineImpl implements GitEngine {
         const paths = requireStringArray(params, 'paths');
         const opId = this.startOperation(ctx, 'unstage', (op) =>
           this.runUnstage(ctx, op, paths)
+        );
+        return { opId };
+      }
+      case 'stageHunks': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const filePath = this.requireRepoPath(ctx.root, requireString(params, 'path'));
+        const selections = requireHunkSelections(params);
+        const fingerprint = requireString(params, 'fingerprint');
+        const opId = this.startOperation(ctx, 'stage', (op) =>
+          this.runHunkSelection(ctx, op, filePath, selections, fingerprint, false)
+        );
+        return { opId };
+      }
+      case 'unstageHunks': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const filePath = this.requireRepoPath(ctx.root, requireString(params, 'path'));
+        const selections = requireHunkSelections(params);
+        const fingerprint = requireString(params, 'fingerprint');
+        const opId = this.startOperation(ctx, 'unstage', (op) =>
+          this.runHunkSelection(ctx, op, filePath, selections, fingerprint, true)
         );
         return { opId };
       }
@@ -767,6 +790,7 @@ class GitEngineImpl implements GitEngine {
       binary: parsed.binary,
       tooLarge: res.truncated || clamped.truncated,
       hunks: clamped.hunks,
+      fingerprint: createHash('sha256').update(res.stdout).digest('hex'),
     };
   }
 
@@ -809,6 +833,7 @@ class GitEngineImpl implements GitEngine {
       binary: parsed.binary,
       tooLarge: res.truncated || clamped.truncated,
       hunks: clamped.hunks,
+      fingerprint: createHash('sha256').update(res.stdout).digest('hex'),
     };
   }
 
@@ -965,6 +990,65 @@ class GitEngineImpl implements GitEngine {
       : // Unborn branch: nothing to reset against; remove from the index only.
         ['rm', '--cached', '-r', '-q', '--', ...paths];
     await this.opRun(ctx, op, args);
+  }
+
+  private async runHunkSelection(
+    ctx: RepoContext,
+    op: ActiveOperation,
+    rel: string,
+    selections: HunkSelection[],
+    fingerprint: string,
+    reverse: boolean
+  ): Promise<void> {
+    const res = await this.run(
+      [
+        'diff',
+        ...(reverse ? ['--cached'] : []),
+        '--no-color',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--',
+        rel,
+      ],
+      ctx.root,
+      {
+        readOnly: true,
+        timeoutMs: READ_TIMEOUT_MS,
+        maxBytes: DIFF_MAX_STDOUT_BYTES,
+        signal: op.controller.signal,
+      }
+    );
+    if (res.truncated) {
+      throw new GitError('差异过大，暂不支持按行暂存，请使用整文件暂存');
+    }
+    const actual = createHash('sha256').update(res.stdout).digest('hex');
+    if (actual !== fingerprint) {
+      throw new GitError('差异已变化，请刷新后重试');
+    }
+    const patch = buildHunkPatch(res.stdout, selections, reverse);
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitdesk-hunk-'));
+    const patchPath = path.join(tempDir, 'selection.patch');
+    try {
+      fs.writeFileSync(patchPath, patch, 'utf8');
+      await this.opRun(ctx, op, [
+        'apply',
+        '--cached',
+        '--whitespace=nowarn',
+        '--recount',
+        ...(reverse ? ['--reverse'] : []),
+        patchPath,
+      ]);
+    } catch (err) {
+      if (err instanceof GitError && !err.cancelled) {
+        throw new GitError(reverse ? '无法取消暂存所选行，请刷新后重试' : '无法暂存所选行，请刷新后重试', {
+          stderrTail: err.stderrTail,
+          command: err.command,
+        });
+      }
+      throw err;
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   }
 
   private async runCommit(
@@ -1542,6 +1626,41 @@ function requireStashIndex(params: Params): number {
     throw new GitError('参数 index 必须是非负整数');
   }
   return v;
+}
+
+function requireHunkSelections(params: Params): HunkSelection[] {
+  const raw = params.selections;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new GitError('参数 selections 必须是非空数组');
+  }
+  const out: HunkSelection[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) {
+      throw new GitError('差异选择格式无效');
+    }
+    const obj = item as Record<string, unknown>;
+    const hunk = obj.hunk;
+    if (typeof hunk !== 'number' || !Number.isInteger(hunk) || hunk < 0) {
+      throw new GitError('差异块索引无效');
+    }
+    const lines = obj.lines;
+    if (lines === undefined) {
+      out.push({ hunk });
+      continue;
+    }
+    if (!Array.isArray(lines) || lines.length === 0) {
+      throw new GitError('请选择要暂存的新增或删除行');
+    }
+    const nums: number[] = [];
+    for (const li of lines) {
+      if (typeof li !== 'number' || !Number.isInteger(li) || li < 0) {
+        throw new GitError('差异行索引无效');
+      }
+      nums.push(li);
+    }
+    out.push({ hunk, lines: nums });
+  }
+  return out;
 }
 
 /** Validates the optional pull strategy; omitting it keeps the safe ff-only default. */

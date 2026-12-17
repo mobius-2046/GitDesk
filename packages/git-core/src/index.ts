@@ -25,6 +25,7 @@ export {
 export { parseStatusV2 } from './parsers/statusV2';
 export { parseLogOutput, parseRefs, LOG_FORMAT, LOG_UNIT, LOG_RECORD } from './parsers/log';
 export { parseUnifiedDiff, clampHunks } from './parsers/diff';
+export { buildHunkPatch } from './parsers/hunkPatch';
 export { parseBranches } from './parsers/branches';
 export { parseCommitFiles } from './parsers/commitFiles';
 export { parseStashList, STASH_FORMAT } from './parsers/stashes';

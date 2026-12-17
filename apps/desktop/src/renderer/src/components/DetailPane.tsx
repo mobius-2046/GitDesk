@@ -1,4 +1,5 @@
 import {
+  applyHunkSelection,
   selectCommitFile,
   setError,
   useActiveTab,
@@ -142,7 +143,37 @@ export function DetailPane({ repoRoot }: { repoRoot: string }): React.JSX.Elemen
                 {!diffLoading && diffError && (
                   <div className="diff-error">{diffError}</div>
                 )}
-                {!diffLoading && !diffError && diff && <DiffView diff={diff} />}
+                {!diffLoading &&
+                  !diffError &&
+                  diff &&
+                  target.kind === 'working' &&
+                  !diff.binary &&
+                  !diff.tooLarge &&
+                  diff.hunks.length > 0 &&
+                  !diff.fingerprint && (
+                    <div className="diff-notice">
+                      未跟踪文件只支持整文件暂存，不能按行暂存。
+                    </div>
+                  )}
+                {!diffLoading && !diffError && diff && (
+                  <DiffView
+                    diff={diff}
+                    selectable={
+                      target.kind === 'working' &&
+                      !diff.binary &&
+                      !diff.tooLarge &&
+                      diff.hunks.length > 0 &&
+                      !!diff.fingerprint
+                    }
+                    busy={!!tab.op}
+                    actionLabel={
+                      target.kind === 'working' && target.staged
+                        ? '取消暂存所选行'
+                        : '暂存所选行'
+                    }
+                    onApply={applyHunkSelection}
+                  />
+                )}
                 {!diffLoading && !diffError && !diff && (
                   <div className="empty-state small">没有差异可显示。</div>
                 )}

@@ -30,6 +30,7 @@ import type {
   ConflictResolution,
   DiffResult,
   GraphCommit,
+  HunkSelection,
   InProgressOperation,
   LogPage,
   OperationEvent,
@@ -457,6 +458,9 @@ export async function refreshStatus(repoId: string | null = activeRepoId()): Pro
       // with external edits and with our own resolve/continue operations.
       const target = getTab(repoId)?.diffTarget;
       if (target?.kind === 'conflict') void fetchConflict(repoId, target.path, false);
+      else if (target?.kind === 'working') {
+        void fetchWorkingDiff(repoId, target.path, target.staged, false);
+      }
     }
   } catch (err) {
     if (isCurrent('status', repoId, seq)) {
@@ -610,7 +614,6 @@ export async function selectWorkingFile(
   repoId: string | null = activeRepoId()
 ): Promise<void> {
   if (!repoId || !getTab(repoId)) return;
-  const seq = nextSeq('diff', repoId);
   nextSeq('conflict', repoId);
   patchTab(repoId, {
     diffTarget: { kind: 'working', path: filePath, staged },
@@ -621,6 +624,25 @@ export async function selectWorkingFile(
     conflictLoading: false,
     conflictError: null,
   });
+  await fetchWorkingDiff(repoId, filePath, staged, false);
+}
+
+/**
+ * Reloads the diff currently shown for a working-tree file. Called when a file
+ * is selected and silently after status refreshes (including after line/hunk
+ * staging, where the index changed but the working file did not).
+ */
+async function fetchWorkingDiff(
+  repoId: string,
+  filePath: string,
+  staged: boolean,
+  showLoading: boolean
+): Promise<void> {
+  if (!getTab(repoId)) return;
+  const seq = nextSeq('diff', repoId);
+  if (showLoading) {
+    patchTab(repoId, { diff: null, diffLoading: true, diffError: null });
+  }
   try {
     const diff = await api<DiffResult>('getDiff', {
       repoId,
@@ -628,7 +650,16 @@ export async function selectWorkingFile(
       staged,
     });
     if (!isCurrent('diff', repoId, seq)) return;
-    patchTab(repoId, { diff, diffLoading: false });
+    const cur = getTab(repoId);
+    if (
+      !cur ||
+      cur.diffTarget?.kind !== 'working' ||
+      cur.diffTarget.path !== filePath ||
+      cur.diffTarget.staged !== staged
+    ) {
+      return;
+    }
+    patchTab(repoId, { diff, diffLoading: false, diffError: null });
   } catch (err) {
     if (isCurrent('diff', repoId, seq)) {
       patchTab(repoId, { diffLoading: false, diffError: errorMessage(err) });
@@ -711,6 +742,23 @@ export function unstagePaths(paths: string[]): void {
   const repoId = activeRepoId();
   if (!repoId || paths.length === 0) return;
   void invokeOp(repoId, 'unstage', { repoId, paths });
+}
+
+/** Stages or unstages only the selected hunks/lines of the inspected file. */
+export function applyHunkSelection(selections: HunkSelection[]): void {
+  const state = useAppStore.getState();
+  const repoId = state.activeRepoId;
+  const tab = repoId ? state.tabs[repoId] : null;
+  const target = tab?.diffTarget;
+  const fingerprint = tab?.diff?.fingerprint;
+  if (!repoId || !tab || !target || target.kind !== 'working' || !fingerprint) return;
+  if (selections.length === 0) return;
+  void invokeOp(repoId, target.staged ? 'unstageHunks' : 'stageHunks', {
+    repoId,
+    path: target.path,
+    fingerprint,
+    selections,
+  });
 }
 
 /** Saves the current worktree/index changes (and optionally untracked files). */

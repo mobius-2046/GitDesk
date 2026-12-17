@@ -1,6 +1,6 @@
 {
   "name": "@gitdesk/git-core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "license": "Apache-2.0",
   "description": "UI-agnostic Git engine for GitDesk. Spawns the system git CLI and returns typed, structured results. No Electron or React dependency.",

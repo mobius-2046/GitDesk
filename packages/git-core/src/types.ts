@@ -198,6 +198,22 @@ export interface DiffResult {
   /** Set when the diff was truncated by size or line limits. */
   tooLarge: boolean;
   hunks: DiffHunk[];
+  /**
+   * Opaque fingerprint of the raw diff that produced `hunks`. Pass it back to
+   * stageHunks/unstageHunks so a stale selection is rejected instead of
+   * applying to changed content. Absent for synthetic untracked diffs.
+   */
+  fingerprint?: string;
+}
+
+/**
+ * Part of a unified diff selected by the user for a line/hunk stage operation.
+ * `hunk` indexes `DiffResult.hunks`; `lines` indexes that hunk's `lines` and
+ * may only contain add/del lines. Omit `lines` to select the whole hunk.
+ */
+export interface HunkSelection {
+  hunk: number;
+  lines?: number[];
 }
 
 export interface BranchInfo {
