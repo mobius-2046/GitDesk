@@ -88,10 +88,11 @@ test('opens a recent repo, shows diffs, commits, amends and remembers the repo',
     await launched.app.close();
   }
 
-  // A fresh launch still lists the repository as a recent entry and opens it.
+  // A fresh launch restores the open tab, the remembered pull preference and
+  // the latest commit from the saved repository.
   launched = await launchApp(userData);
   try {
-    await openFirstRecent(launched.page, repo);
+    await expect(launched.page.locator('.repo-name')).toHaveText(repoLabel(repo));
     await expect(launched.page.getByLabel('拉取方式')).toHaveValue('merge');
     await expect(launched.page.locator('.commit-row', { hasText: 'second commit amended' })).toBeVisible();
     expect(launched.pageErrors).toEqual([]);

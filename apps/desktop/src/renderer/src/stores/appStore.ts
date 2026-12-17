@@ -135,6 +135,63 @@ function savePreferredPullMode(mode: PullMode): void {
   }
 }
 
+/** localStorage key for the repository tabs restored after a restart. */
+const SESSION_KEY = 'gitdesk.session';
+const SESSION_VERSION = 1;
+
+interface PersistedSession {
+  version: number;
+  /** Repository root paths (the worker's repo ids), in tab order. */
+  tabs: string[];
+  /** Last active repository root path, if any. */
+  active: string | null;
+}
+
+let restoringSession = false;
+
+function loadPersistedSession(): PersistedSession | null {
+  try {
+    const raw = window.localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const record = parsed as Partial<PersistedSession>;
+    if (record.version !== SESSION_VERSION || !Array.isArray(record.tabs)) return null;
+    const tabs: string[] = [];
+    for (const entry of record.tabs) {
+      if (typeof entry !== 'string' || entry.length === 0 || tabs.includes(entry)) continue;
+      tabs.push(entry);
+    }
+    if (tabs.length === 0) return null;
+    const active =
+      typeof record.active === 'string' && tabs.includes(record.active) ? record.active : null;
+    return { version: SESSION_VERSION, tabs, active };
+  } catch {
+    return null;
+  }
+}
+
+function persistSession(): void {
+  if (restoringSession) return;
+  const state = useAppStore.getState();
+  const active =
+    state.activeRepoId && state.tabs[state.activeRepoId] ? state.activeRepoId : null;
+  try {
+    if (state.tabOrder.length === 0) {
+      window.localStorage.removeItem(SESSION_KEY);
+      return;
+    }
+    const session: PersistedSession = {
+      version: SESSION_VERSION,
+      tabs: state.tabOrder,
+      active,
+    };
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // Session persistence is best-effort; never block opening or closing tabs.
+  }
+}
+
 /** Builds a fresh tab state for a newly opened repository. */
 function createTabState(repo: RepoInfo): TabState {
   return {
@@ -304,10 +361,16 @@ export async function initApp(): Promise<void> {
   }
   try {
     const recents = await api<RecentRepo[]>('listRecents');
-    useAppStore.setState({ recents, booted: true });
+    useAppStore.setState({ recents });
   } catch (err) {
-    useAppStore.setState({ booted: true });
     setError('读取最近仓库失败', errorMessage(err), null);
+  }
+  try {
+    await restoreSession();
+  } catch (err) {
+    setError('恢复标签页失败', errorMessage(err), null);
+  } finally {
+    useAppStore.setState({ booted: true });
   }
 }
 
@@ -316,6 +379,52 @@ export async function refreshRecents(): Promise<void> {
     useAppStore.setState({ recents: await api<RecentRepo[]>('listRecents') });
   } catch {
     // Recents are a convenience; a failure here is not worth an error banner.
+  }
+}
+
+/**
+ * Reopens the repositories from the previous run, in their saved order, and
+ * restores the active tab. Missing or invalid repositories are skipped (the
+ * remaining tabs still open) and reported once in the error banner.
+ */
+async function restoreSession(): Promise<void> {
+  const saved = loadPersistedSession();
+  if (!saved) return;
+  restoringSession = true;
+  const failed: string[] = [];
+  try {
+    for (const repoPath of saved.tabs) {
+      try {
+        const info = await api<RepoInfo>('openRepo', { path: repoPath });
+        const state = useAppStore.getState();
+        if (state.tabs[info.repoId]) continue;
+        const tab = createTabState(info);
+        useAppStore.setState((s) => ({
+          tabs: { ...s.tabs, [info.repoId]: tab },
+          tabOrder: [...s.tabOrder, info.repoId],
+        }));
+        void refreshAll(info.repoId);
+      } catch {
+        failed.push(repoPath);
+      }
+    }
+    const state = useAppStore.getState();
+    const activeRepoId =
+      (saved.active && state.tabs[saved.active] ? saved.active : null) ??
+      state.tabOrder[0] ??
+      null;
+    useAppStore.setState({ activeRepoId });
+    if (failed.length > 0) {
+      setError(
+        `未能恢复 ${failed.length} 个上次打开的仓库`,
+        failed.map((p) => `${p}（路径不存在或不是 Git 仓库）`).join('\n'),
+        null
+      );
+    }
+  } finally {
+    restoringSession = false;
+    void refreshRecents();
+    persistSession();
   }
 }
 
@@ -366,6 +475,7 @@ export async function openRepoByPath(repoPath: string): Promise<void> {
         globalError: null,
       }));
     }
+    persistSession();
     void refreshRecents();
     void refreshAll(info.repoId);
   } catch (err) {
@@ -381,6 +491,7 @@ export function setActiveRepo(repoId: string): void {
   if (state.activeRepoId === repoId) return;
   if (!state.tabs[repoId]) return;
   useAppStore.setState({ activeRepoId: repoId });
+  persistSession();
 }
 
 /**
@@ -426,6 +537,7 @@ export async function closeTab(repoId: string | null = activeRepoId()): Promise<
     nextActive = nextOrder[0] ?? null;
   }
   useAppStore.setState({ tabOrder: nextOrder, tabs: nextTabs, activeRepoId: nextActive });
+  persistSession();
 
   try {
     await api('closeRepo', { repoId });

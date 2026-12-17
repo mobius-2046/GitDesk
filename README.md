@@ -4,13 +4,31 @@
 
 GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进程中执行，渲染进程只负责界面；写操作按仓库串行、可取消，后台进程崩溃会自动拉起并恢复已打开的仓库。目标是从架构上规避同类客户端常见的界面冻结与整体崩溃。
 
-> 当前版本：**0.4.0**。Windows 上已完成构建、单元/集成测试（72 条）、Playwright E2E（10 条，含行级暂存、冲突解决、Stash 与多仓库标签页）与性能基准；0.1.0 已实测 NSIS 向导可完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`），安装后的应用、便携版与 `win-unpacked/GitDesk.exe` 均可正常启动（默认沙箱开启）；0.4.0 验证了打包产出与 `win-unpacked/GitDesk.exe` 无参数启动。安装包未签名，首次运行可能触发 SmartScreen 提示；macOS 仅提供打包配置，未在 macOS 实机生成产物。
+> 当前版本：**0.5.0**。Windows 上已完成构建、单元/集成测试（72 条）、Playwright E2E（11 条，含行级暂存、冲突解决、Stash、多仓库标签页与重启恢复标签页）与性能基准；0.1.0 已实测 NSIS 向导可完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`），安装后的应用、便携版与 `win-unpacked/GitDesk.exe` 均可正常启动（默认沙箱开启）；0.5.0 验证了打包产出与 `win-unpacked/GitDesk.exe` 无参数启动。安装包未签名，首次运行可能触发 SmartScreen 提示；macOS 仅提供打包配置，未在 macOS 实机生成产物。
+
+## 界面预览
+
+![GitDesk 主界面：多仓库标签、提交历史与 diff](docs/assets/screenshot-overview.png)
+
+![在 diff 中勾选单行并暂存](docs/assets/screenshot-changes.png)
+
+![Stash 管理](docs/assets/screenshot-stash.png)
+
+![演示 GIF：多仓库标签、行级暂存、历史与 Stash](docs/assets/gitdesk-demo.gif)
+
+> 截图与 GIF 来自真实应用，由 `pnpm --filter @gitdesk/desktop capture:demo` 录制；演示数据由 `apps/desktop/scripts/capture-demo.mjs` 在 `.e2e-tmp` 中临时生成。
+
+---
+
+## 下载
+
+最新 Windows 安装包与便携版见 [GitHub Releases](https://github.com/mobius-2046/GitDesk/releases/latest)。历史版本的 Release 说明与附件保留在 Releases 页面；当前所有产物未签名，首次运行可能看到 SmartScreen 提示（见「代码签名现状」）。
 
 ---
 
 ## 功能
 
-- **仓库与标签页**：同时打开多个本地仓库，以标签页切换（「+」或文件菜单“打开仓库…”新增，× 或中键关闭，重复打开同一仓库会聚焦已有标签）；每个标签独立保留导航、选择、diff 与提交草稿，后台标签通过同一后台进程继续监听并刷新（标签上显示未提交更改数）；最近仓库列表持久化（`userData/recents.json`，最多 12 条）、手动刷新。
+- **仓库与标签页**：同时打开多个本地仓库，以标签页切换（「+」或文件菜单“打开仓库…”新增，× 或中键关闭，重复打开同一仓库会聚焦已有标签）；每个标签独立保留导航、选择、diff 与提交草稿，后台标签通过同一后台进程继续监听并刷新（标签上显示未提交更改数）；最近仓库列表持久化（`userData/recents.json`，最多 12 条）、手动刷新；打开过的仓库标签与活动标签保存在应用本地存储中，重启后按原顺序恢复，已不存在或不再是 Git 仓库的路径会被跳过并在错误条中汇总提示。
 - **变更**：基于 `git status --porcelain=v2 -z` 的解析（含重命名、未跟踪、冲突文件）；文件级暂存 / 取消暂存 / 全部暂存；提交与 amend；统一 diff 查看（行号、增删着色、重命名提示、二进制占位、超长提示）；用系统默认程序打开文件。
 - **行级 / hunk 暂存**：在未暂存或已暂存的文本 diff 中，可勾选整个 hunk 或单个改动行；顶部操作条「暂存所选行」/「取消暂存所选行」只把选中改动应用到暂存区或从暂存区移除，其余改动保持不变。需要与生成 diff 时一致的内容指纹（差异变化后会拒绝并提示刷新）；仅支持普通文本文件的修改，二进制、超大/截断 diff、新建/删除/重命名/权限变更、符号链接与子模块仍使用整文件暂存。
 - **冲突解决**：merge / rebase / cherry-pick / revert 冲突在“更改”页单独分组；冲突面板按 Ours / Theirs / 共同祖先 / 标记着色；支持采用 Ours、采用 Theirs（整文件，先确认）、保留双方（基于共同祖先的 union 合并，仅文本且两侧都存在时可用）、外部编辑后标记为已解决；顶部横幅显示未解决冲突数并提供「继续 / 中止」操作（仍有冲突时禁用继续）。
@@ -22,7 +40,7 @@ GitDesk 把 Git 相关的所有工作放在独立的 `utilityProcess` 后台进�
 
 ### 不在 MVP 范围内
 
-交互式 rebase、子模块与 worktree 管理、Git LFS 界面、内置凭据输入、force push、自动更新、代码签名与公证、自定义应用图标（目前为 Electron 默认图标）。Linux 未提供构建脚本。
+交互式 rebase、子模块与 worktree 管理、Git LFS 界面、内置凭据输入、force push、自动更新、代码签名与公证（当前没有签名证书，见下方「代码签名现状」）、自定义应用图标（目前为 Electron 默认图标）。Linux 未提供构建脚本。
 
 ---
 
@@ -67,6 +85,7 @@ gitdesk/
 │  ├─ src/               engine / gitProcess / parsers / graphLayout / watcher / repoState
 │  ├─ tests/             72 个单元与集成测试
 │  └─ bench/             基准仓库生成、性能基准、内存 soak
+├─ docs/assets/          README 截图与演示 GIF（capture-demo.mjs 生成）
 ├─ scripts/check-core-deps.mjs   校验 git-core 不引用 Electron / React
 └─ pnpm-workspace.yaml
 ```
@@ -127,7 +146,8 @@ node node_modules/electron/install.js
 | `pnpm test` | git-core 全部单元/集成测试 + 校验 git-core 不依赖 Electron/React |
 | `pnpm test:unit` | 仅单元测试 |
 | `pnpm test:integration` | 仅集成测试（真实 git 仓库、bare remote、文件监听） |
-| `pnpm test:e2e` | 构建 desktop 后用 Playwright 驱动 Electron 跑端到端测试（10 条） |
+| `pnpm test:e2e` | 构建 desktop 后用 Playwright 驱动 Electron 跑端到端测试（11 条） |
+| `pnpm --filter @gitdesk/desktop capture:demo` | 生成 README 截图与演示 GIF（需已构建 desktop 与本机 ffmpeg） |
 | `pnpm bench` | 20k 提交 / 5k 文件基准仓库上的性能基准（首次会先生成仓库，约 16 秒） |
 | `pnpm soak` | 10 分钟内存 soak（`GITDESK_SOAK_MS` 可改时长），超阈值返回非零 |
 | `pnpm package:win` | 构建 Windows NSIS 安装包与 portable 包到 `apps/desktop/release/` |
@@ -144,17 +164,18 @@ E2E 测试会通过 `GITDESK_USER_DATA` 使用工作区内的 `.e2e-tmp/` 作为
 ### 测试
 
 - `packages/git-core/tests`：**72 个测试**（30 个单元 + 42 个集成），覆盖 porcelain v2 / log / diff / 分支解析、lane 图布局、真实仓库的暂存与提交、amend、分页、取消、Unborn 仓库、分支创建/切换/删除、bare remote 的 push/fetch/pull（含仅快进、合并与变基三种拉取方式）、目录监听等；冲突部分覆盖 merge 的 Ours/Theirs/双方 union/手动标记已解决与继续、合并中止、add/add 无 base 冲突、rebase 与 cherry-pick 的冲突解决与继续、二进制拒绝自动合并、越界路径与未知解决方式拒绝、无进行中操作时的继续/中止报错；Stash 部分覆盖自定义说明与包含未跟踪文件、默认说明与分支解析、应用/弹出/删除、无效索引、无修改拒绝、应用冲突保留条目并可继续解决、覆盖本地修改时失败且不改工作区；行级/hunk 暂存部分覆盖正向暂存补丁构造、反向取消暂存补丁构造、拒绝上下文行/重复选择/不支持的 diff 类型，以及真实仓库中选择单行与整块 hunk 暂存、取消暂存选中行、指纹过期拒绝且不改索引、路径与选择参数预校验。
-- `apps/desktop/tests/e2e`：**10 条 E2E**：
-  1. 打开最近仓库 → 查看 diff → 暂存并提交 → amend → 重启后最近仓库与拉取偏好仍在（6.7s）
-  2. 新建并切换分支 → 提交 → 删除未合并分支被拒绝 → 删除已合并分支成功（11.4s）
-  3. 杀掉 git worker 进程 → 自动重启并恢复仓库 → 继续提交成功（4.5s）
-  4. 合并冲突中采用 Ours → 冲突分组与横幅刷新 → 继续合并生成合并提交（5.3s）
-  5. 合并冲突中从横幅中止合并并恢复工作区（4.2s）
-  6. 只暂存 hunk 内的一行新增 → 打开已暂存 diff 取消该行暂存 → 索引恢复（5.1s）
-  7. 只暂存第二个 hunk → 再取消暂存整个 hunk → 索引恢复（4.8s）
-  8. Stash 页保存（含未跟踪文件）→ 弹出恢复并移除 → 再保存 → 应用保留条目 → 确认删除（5.7s）
-  9. 应用 Stash 产生冲突 → Stash 页提示冲突 → 前往更改页采用 Ours 解决（4.9s）
-  10. 打开两个仓库为标签页 → 后台标签监听并显示更改数 → 各标签保留独立导航与提交草稿 → 重复打开聚焦已有标签 → 关闭标签后回落并回到欢迎页（5.2s）
+- `apps/desktop/tests/e2e`：**11 条 E2E**：
+  1. 打开最近仓库 → 查看 diff → 暂存并提交 → amend → 重启后仓库标签与拉取偏好仍在（7.1s）
+  2. 新建并切换分支 → 提交 → 删除未合并分支被拒绝 → 删除已合并分支成功（11.8s）
+  3. 杀掉 git worker 进程 → 自动重启并恢复仓库 → 继续提交成功（4.7s）
+  4. 合并冲突中采用 Ours → 冲突分组与横幅刷新 → 继续合并生成合并提交（5.1s）
+  5. 合并冲突中从横幅中止合并并恢复工作区（4.0s）
+  6. 只暂存 hunk 内的一行新增 → 打开已暂存 diff 取消该行暂存 → 索引恢复（4.8s）
+  7. 只暂存第二个 hunk → 再取消暂存整个 hunk → 索引恢复（4.7s）
+  8. Stash 页保存（含未跟踪文件）→ 弹出恢复并移除 → 再保存 → 应用保留条目 → 确认删除（5.1s）
+  9. 应用 Stash 产生冲突 → Stash 页提示冲突 → 前往更改页采用 Ours 解决（4.4s）
+  10. 打开两个仓库为标签页 → 后台标签监听并显示更改数 → 各标签保留独立导航与提交草稿 → 重复打开聚焦已有标签 → 关闭标签后回落并回到欢迎页（4.1s）
+  11. 关闭并重新启动应用 → 恢复上次打开的两个仓库标签与活动标签 → 切换活动标签后再次重启仍聚焦上次标签 → 关闭全部标签后会话清空（6.2s）
 
 ### 性能基准（本机实测）
 
@@ -242,22 +263,22 @@ engine.dispose();
 
 - 只支持**非裸仓库**（打开裸仓库会报错）；支持尚无提交的仓库（空历史 + 未跟踪文件，可直接首次提交）。
 - 仓库路径可以是仓库的子目录，打开时会解析到顶层目录；最近仓库记录的是顶层路径。
-- 多仓库标签页中，各仓库的状态、写操作队列与目录监听相互独立；关闭标签会取消该仓库进行中的写操作（有操作时会先确认）并释放后台上下文；打开的标签页不跨应用重启保留。
+- 多仓库标签页中，各仓库的状态、写操作队列与目录监听相互独立；关闭标签会取消该仓库进行中的写操作（有操作时会先确认）并释放后台上下文；应用重启后会恢复上次打开的仓库标签与活动标签（仅保存仓库路径、顺序与活动标签；diff 选择、提交草稿、滚动位置等界面状态不恢复，仓库内容会重新读取）。
 - 处于 **merge / rebase / cherry-pick / revert 进行中** 时提交、分支和远程操作被阻止；“更改”页单独列出冲突文件，可在冲突面板采用 Ours / Theirs、保留双方或外部编辑后标记已解决；横幅提供继续 / 中止操作（仍有冲突时禁用继续）。二进制或超大冲突不能自动保留双方，需选择一侧或手动处理后标记已解决。其它写操作若被 git 拒绝，会把原始错误展示出来。
 - Stash 页签在 merge / rebase / cherry-pick / revert 进行中禁止创建；应用 / 弹出 Stash 遇到的冲突只存在于未合并索引中（不会进入 merge / rebase 状态），因此不显示继续 / 中止横幅，需在“更改”页解决冲突；应用（apply）不会移除条目，弹出（pop）仅在成功应用后移除，冲突时 Stash 保留。
 - 行级 / hunk 暂存支持普通文本文件的修改（见上文）；新建、删除、重命名、权限变更、二进制、超大 diff、符号链接与子模块仍需整文件暂存。差异在预览后发生变化时，所选改动会被拒绝并要求刷新。
 - 超长 diff（5000 行 / 1MB）会被截断并提示；二进制文件显示占位提示。
 - 不支持强制删除分支、强制推送、交互式 rebase 的提交编辑、reflog 浏览与标签管理。
 - 删除未合并分支时，git 返回非零退出码，界面在错误条中显示（含 stderr 末尾）；这是预期行为。
-- 应用没有配置自定义图标与代码签名。
+- 应用没有配置自定义图标；Windows 发布产物未签名。
 
 ---
 
 ## 打包
 
 ```powershell
-pnpm package:win   # Windows：release/GitDesk-Setup-0.4.0.exe + release/GitDesk-Portable-0.4.0.exe
-pnpm package:mac   # macOS：release/GitDesk-0.4.0-mac-<arch>.dmg（需在 macOS 上运行）
+pnpm package:win   # Windows：release/GitDesk-Setup-0.5.0.exe + release/GitDesk-Portable-0.5.0.exe
+pnpm package:mac   # macOS：release/GitDesk-0.5.0-mac-<arch>.dmg（需在 macOS 上运行）
 ```
 
 配置见 `apps/desktop/electron-builder.yml`：
@@ -270,7 +291,7 @@ pnpm package:mac   # macOS：release/GitDesk-0.4.0-mac-<arch>.dmg（需在 macOS
 - `package:win` / `package:mac` 随后执行 `apps/desktop/scripts/copy-release-readme.mjs`，把面向使用者的 `apps/desktop/RELEASE_README.md` 复制为 `release/README.md`（使用说明 + 版本变更记录）。该文件在源码仓库中被跟踪，`release/` 本身不入库。
 - **本地只保留最新版本**：发布新版本后，`apps/desktop/release/` 中只保留当前版本的 `GitDesk-Setup-*.exe`、`GitDesk-Portable-*.exe` 及其 `.blockmap`，旧版本安装包从本地删除；GitHub 上的旧版本 Release 与附件保留，不删除。
 
-Windows 实测（2026-12，Windows 10.0.26300.0）：`pnpm package:win` 成功产出 `release/GitDesk-Setup-0.4.0.exe`（约 116 MB，未签名）与 `release/GitDesk-Portable-0.4.0.exe`（约 105 MB），`release/win-unpacked/GitDesk.exe` 在普通（Medium 完整性）目录下无参数启动成功并保持默认沙箱开启。0.1.0 时期已在同环境验证 NSIS 向导完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`）、安装后的 `GitDesk.exe` 与便携版可正常启动；0.4.0 未重复执行安装向导。macOS 产物未在本次开发环境中生成。位于 Low 完整性标签目录中的产物会被 Windows 以低完整性执行，见「故障排查」。
+Windows 实测（2026-12，Windows 10.0.26300.0）：`pnpm package:win` 成功产出 `release/GitDesk-Setup-0.5.0.exe`（约 116 MB，未签名）与 `release/GitDesk-Portable-0.5.0.exe`（约 105 MB），`release/win-unpacked/GitDesk.exe` 在普通（Medium 完整性）目录下无参数启动成功并保持默认沙箱开启。0.1.0 时期已在同环境验证 NSIS 向导完成安装（默认安装到 `%LOCALAPPDATA%\Programs\GitDesk`）、安装后的 `GitDesk.exe` 与便携版可正常启动；0.5.0 未重复执行安装向导。macOS 产物未在本次开发环境中生成。位于 Low 完整性标签目录中的产物会被 Windows 以低完整性执行，见「故障排查」。
 
 ---
 
@@ -292,20 +313,13 @@ Windows 实测（2026-12，Windows 10.0.26300.0）：`pnpm package:win` 成功�
 
 ---
 
-## 代码签名策略（Code signing policy）
+## 代码签名现状
 
-GitDesk 的 Windows 发布产物由 SignPath Foundation 提供免费代码签名（通过 SignPath.io 的受信构建流水线签名）：
+当前所有 Windows 发布产物均未签名，首次运行时 Windows 可能显示 SmartScreen 提示（选择“更多信息 → 仍要运行”）。
 
-> Free code signing provided by SignPath.io, certificate by SignPath Foundation
+GitDesk 曾于 2026-12 向 SignPath Foundation 申请开源项目的免费代码签名。申请未获批准，反馈原因是项目尚缺少足够的公开可见度与第三方采用证据（例如 stars、forks、贡献者、外部文章与社区讨论）。因此 GitDesk 目前不是 SignPath Foundation 项目，也没有任何已声明的签名证书；后续如获得代码签名能力，会在 Release 说明与本项目中明确标注。
 
-- **签名对象**：Windows 安装包、便携版以及其中打包的 `GitDesk.exe`。
-- **作者（Authors）**：GitDesk 项目维护者 `wuwei`。
-- **审核者（Reviewers）**：GitDesk 项目维护者；外部贡献的变更在合入前由维护者审核。
-- **签名批准者（Approvers）**：GitDesk 项目维护者；每个发布版本的签名请求均由批准者在 SignPath 中人工审批。
-- **构建来源**：签名产物由本仓库源码在受信 CI（GitHub Actions）中构建、测试并提交签名。
-- **隐私**：详见 [PRIVACY.md](PRIVACY.md)。GitDesk 不收集遥测，仅在用户要求时访问本地仓库与 Git 远程。
-
-当前状态：0.4.0 发布包尚未签名；SignPath Foundation 申请通过后，后续 Windows 发布产物将按上述流程签名。
+使用反馈、贡献与公开讨论有助于项目积累可见度；隐私说明见 [PRIVACY.md](PRIVACY.md)。
 
 ## 许可
 
