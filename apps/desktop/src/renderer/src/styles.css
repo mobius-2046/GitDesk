@@ -1526,6 +1526,197 @@ button:disabled {
   background: var(--bg-hover);
 }
 
+/* --------------------------------------------------------------- cheatsheet */
+
+.welcome-cheatsheet {
+  align-self: center;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.cheatsheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+}
+.cheatsheet-dialog {
+  width: min(920px, 100%);
+  height: min(720px, 100%);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+.cheatsheet-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 10px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.cheatsheet-header h2 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.cheatsheet-subtitle {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cheatsheet-toolbar {
+  padding: 12px 20px 0;
+  flex-shrink: 0;
+}
+.cheatsheet-search {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  outline: none;
+  font-size: 13px;
+}
+.cheatsheet-search:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-weak);
+}
+.cheatsheet-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 20px 12px;
+  flex-shrink: 0;
+}
+.cheatsheet-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.cheatsheet-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.cheatsheet-chip.active {
+  background: var(--accent-weak);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.cheatsheet-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 20px 14px;
+}
+.cheatsheet-category {
+  margin-bottom: 14px;
+}
+.cheatsheet-category-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+.cheatsheet-category-count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: var(--text-muted);
+  line-height: 17px;
+  font-size: 11px;
+  font-weight: 400;
+}
+.cheatsheet-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.cheatsheet-item:last-child {
+  border-bottom: none;
+  padding-bottom: 4px;
+}
+.cheatsheet-item-body {
+  flex: 1;
+  min-width: 0;
+}
+.cheatsheet-command {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: all;
+}
+.cheatsheet-desc {
+  margin: 5px 0 0;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cheatsheet-note {
+  margin: 4px 0 0;
+  color: var(--yellow);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.cheatsheet-copy {
+  flex-shrink: 0;
+  min-width: 54px;
+}
+.cheatsheet-copy.copied {
+  color: var(--green);
+  border-color: var(--green);
+}
+.cheatsheet-empty {
+  padding: 44px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.cheatsheet-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text-muted);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
 @media (max-width: 1180px) {
   .repo-path,
   .commit-author {

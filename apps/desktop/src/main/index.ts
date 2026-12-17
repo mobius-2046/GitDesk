@@ -95,6 +95,11 @@ function buildMenu(): Menu {
           accelerator: 'CmdOrCtrl+R',
           click: () => sendMenu('refresh'),
         },
+        {
+          label: 'Git 命令速查',
+          accelerator: 'CmdOrCtrl+/',
+          click: () => sendMenu('open-cheatsheet'),
+        },
         { type: 'separator' },
         isMac
           ? { role: 'close', label: '关闭窗口' }

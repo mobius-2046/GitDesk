@@ -107,6 +107,8 @@ export interface AppState {
   opening: boolean;
   /** Errors not tied to an open tab (e.g. the repository picker failed). */
   globalError: ErrorInfo | null;
+  /** Whether the global Git command cheat-sheet dialog is open. */
+  cheatsheetOpen: boolean;
 }
 
 /** localStorage key for the app-wide pull preference. */
@@ -230,6 +232,7 @@ export const useAppStore = create<AppState>(() => ({
   tabs: {},
   opening: false,
   globalError: null,
+  cheatsheetOpen: false,
 }));
 
 // ------------------------------------------------------------ derived hooks
@@ -350,6 +353,16 @@ export function clearError(): void {
     patch.tabs = { ...state.tabs, [activeId]: { ...tab, error: null } };
   }
   useAppStore.setState(patch);
+}
+
+export function openCheatsheet(): void {
+  if (useAppStore.getState().cheatsheetOpen) return;
+  useAppStore.setState({ cheatsheetOpen: true });
+}
+
+export function closeCheatsheet(): void {
+  if (!useAppStore.getState().cheatsheetOpen) return;
+  useAppStore.setState({ cheatsheetOpen: false });
 }
 
 // ------------------------------------------------------------------ startup
@@ -1213,5 +1226,6 @@ function handleDesktopEvent(event: DesktopEvent): void {
     if (event.action === 'open-repo') void openRepoFlow();
     else if (event.action === 'refresh') void refreshAll();
     else if (event.action === 'close-tab') void closeTab();
+    else if (event.action === 'open-cheatsheet') openCheatsheet();
   }
 }

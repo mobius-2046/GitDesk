@@ -1,6 +1,7 @@
 import {
   cancelOperation,
   fetchRemote,
+  openCheatsheet,
   pullRemote,
   pushRemote,
   refreshAll,
@@ -112,6 +113,13 @@ export function TopBar(): React.JSX.Element | null {
           title="重新读取状态、分支与历史"
         >
           刷新
+        </button>
+        <button
+          className="btn"
+          onClick={() => openCheatsheet()}
+          title="打开 Git 命令速查 (Ctrl+/)"
+        >
+          Git 速查
         </button>
       </div>
     </header>

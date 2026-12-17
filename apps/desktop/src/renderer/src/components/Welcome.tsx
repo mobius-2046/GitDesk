@@ -1,4 +1,4 @@
-import { openRepoByPath, openRepoFlow, useAppStore } from '../stores/appStore';
+import { openCheatsheet, openRepoByPath, openRepoFlow, useAppStore } from '../stores/appStore';
 import { formatRelativeMs } from '../utils';
 import { ErrorBanner } from './ErrorBanner';
 
@@ -38,6 +38,9 @@ export function Welcome(): React.JSX.Element {
           disabled={opening}
         >
           {opening ? '正在打开…' : '打开仓库'}
+        </button>
+        <button className="link-btn welcome-cheatsheet" onClick={() => openCheatsheet()}>
+          Git 命令速查
         </button>
         <div className="recents">
           <div className="recents-title">最近打开</div>

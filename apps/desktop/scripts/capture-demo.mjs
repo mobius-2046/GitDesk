@@ -7,9 +7,10 @@
  *
  * The script creates two throwaway repositories under .e2e-tmp, opens them in
  * the app, restarts the app so the restored tab strip is captured, then walks
- * through changes (line staging), history and stash. Frames are assembled into
- * docs/assets/gitdesk-demo.gif with ffmpeg (set FFMPEG_PATH if it is not on
- * PATH). Screenshots overwrite docs/assets/screenshot-*.png.
+ * through changes (line staging), history, stash and the Git command cheat
+ * sheet. Frames are assembled into docs/assets/gitdesk-demo.gif with ffmpeg
+ * (set FFMPEG_PATH if it is not on PATH). Screenshots overwrite
+ * docs/assets/screenshot-*.png.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -576,6 +577,16 @@ async function main() {
     await page.waitForTimeout(450);
     await frame(page);
 
+    // Git command cheat sheet.
+    await page.getByRole('button', { name: 'Git 速查', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Git 命令速查' });
+    await dialog.waitFor();
+    await page.waitForTimeout(450);
+    await frame(page);
+    await still(page, 'screenshot-cheatsheet.png');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+
     if (launched.pageErrors.length > 0) throw new Error(launched.pageErrors.join('\n'));
   } finally {
     await launched.app.close();
@@ -610,6 +621,7 @@ async function main() {
     'screenshot-overview.png',
     'screenshot-changes.png',
     'screenshot-stash.png',
+    'screenshot-cheatsheet.png',
   ]) {
     const file = path.join(ASSETS_DIR, name);
     console.log(`[capture-demo] ${name}: ${fs.statSync(file).size} bytes`);
