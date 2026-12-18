@@ -831,6 +831,12 @@ button:disabled {
   text-align: left;
   color: var(--text);
 }
+.file-discard {
+  flex-shrink: 0;
+}
+.link-btn.danger {
+  color: var(--red);
+}
 
 .commit-box {
   flex-shrink: 0;

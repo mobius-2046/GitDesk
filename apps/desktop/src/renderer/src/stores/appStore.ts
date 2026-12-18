@@ -942,6 +942,29 @@ export function unstagePaths(paths: string[]): void {
   void invokeOp(repoId, 'unstage', { repoId, paths });
 }
 
+/** Restores a tracked file's unstaged changes, or deletes an untracked entry. */
+export function discardPath(filePath: string): void {
+  const state = useAppStore.getState();
+  const repoId = state.activeRepoId;
+  if (!repoId || !filePath) return;
+  const tab = state.tabs[repoId];
+  const file = tab?.status?.files.find((f) => f.path === filePath && !f.conflicted);
+  if (!file || (!file.unstaged && !file.untracked)) return;
+  let message: string;
+  if (file.untracked) {
+    message = filePath.endsWith('/')
+      ? `删除未跟踪的目录 ${filePath} 及其中所有文件？\n此操作不可撤销。`
+      : `删除未跟踪的文件 ${filePath}？\n此操作不可撤销。`;
+  } else {
+    message =
+      `还原 ${filePath} 的未暂存更改？\n` +
+      (file.staged ? '已暂存的更改会保留。\n' : '') +
+      '此操作不可撤销。';
+  }
+  if (!window.confirm(message)) return;
+  void invokeOp(repoId, 'discard', { repoId, path: filePath });
+}
+
 /** Stages or unstages only the selected hunks/lines of the inspected file. */
 export function applyHunkSelection(selections: HunkSelection[]): void {
   const state = useAppStore.getState();

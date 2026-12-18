@@ -1,5 +1,6 @@
 import {
   commitChanges,
+  discardPath,
   selectConflictFile,
   selectWorkingFile,
   setAmend,
@@ -150,6 +151,22 @@ export function ChangesView({ blocked }: { blocked: boolean }): React.JSX.Elemen
                   onClick={() => void selectWorkingFile(f.path, false)}
                 >
                   {f.path}
+                </button>
+                <button
+                  type="button"
+                  className={`link-btn file-discard${f.untracked ? ' danger' : ''}`}
+                  aria-label={
+                    f.untracked
+                      ? `删除未跟踪文件 ${f.path}`
+                      : `还原未暂存改动 ${f.path}`
+                  }
+                  title={
+                    f.untracked ? '删除未跟踪文件' : '还原未暂存的更改（已暂存内容保留）'
+                  }
+                  disabled={busy}
+                  onClick={() => discardPath(f.path)}
+                >
+                  {f.untracked ? '删除' : '还原'}
                 </button>
               </div>
             ))

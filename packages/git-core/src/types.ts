@@ -20,7 +20,8 @@ export type OperationKind =
   | 'continue-operation'
   | 'abort-operation'
   | 'stash'
-  | 'rebase';
+  | 'rebase'
+  | 'discard';
 
 /**
  * Pull strategy used by `pull`:
