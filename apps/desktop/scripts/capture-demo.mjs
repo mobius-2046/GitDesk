@@ -7,8 +7,8 @@
  *
  * The script creates two throwaway repositories under .e2e-tmp, opens them in
  * the app, restarts the app so the restored tab strip is captured, then walks
- * through changes (line staging), history, stash and the Git command cheat
- * sheet. Frames are assembled into docs/assets/gitdesk-demo.gif with ffmpeg
+ * through changes (line staging), history, interactive rebase, stash and the
+ * Git command cheat sheet. Frames are assembled into docs/assets/gitdesk-demo.gif with ffmpeg
  * (set FFMPEG_PATH if it is not on PATH). Screenshots overwrite
  * docs/assets/screenshot-*.png.
  */
@@ -553,6 +553,18 @@ async function main() {
     await frame(page);
     await still(page, 'screenshot-overview.png');
 
+    // Interactive rebase plan for the previous commit.
+    await page.locator('.commit-row').nth(1).click();
+    await page.getByRole('button', { name: '交互式变基…' }).waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: '交互式变基…' }).click();
+    const rebaseDialog = page.locator('.rebase-dialog');
+    await rebaseDialog.waitFor();
+    await page.waitForTimeout(450);
+    await frame(page);
+    await still(page, 'screenshot-rebase.png');
+    await page.keyboard.press('Escape');
+    await rebaseDialog.waitFor({ state: 'detached' });
+
     // Stash list.
     await page.getByRole('tab', { name: /^Stash/ }).click();
     await page.locator('.stash-row').first().waitFor();
@@ -621,6 +633,7 @@ async function main() {
     'screenshot-overview.png',
     'screenshot-changes.png',
     'screenshot-stash.png',
+    'screenshot-rebase.png',
     'screenshot-cheatsheet.png',
   ]) {
     const file = path.join(ASSETS_DIR, name);

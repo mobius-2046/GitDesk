@@ -9,6 +9,7 @@ import { ChangesView } from './ChangesView';
 import { DetailPane } from './DetailPane';
 import { ErrorBanner } from './ErrorBanner';
 import { HistoryView } from './HistoryView';
+import { RebaseDialog } from './RebaseDialog';
 import { Sidebar } from './Sidebar';
 import { StashView } from './StashView';
 import { TabBar } from './TabBar';
@@ -45,6 +46,7 @@ export function RepoShell(): React.JSX.Element | null {
       <TabBar />
       <TopBar />
       <ErrorBanner />
+      <RebaseDialog />
       {inProgress && (
         <div className="blocked-banner op-banner" role="status">
           <span className="op-banner-text">

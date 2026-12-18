@@ -1,5 +1,6 @@
 import {
   applyHunkSelection,
+  openRebaseDialog,
   selectCommitFile,
   setError,
   useActiveTab,
@@ -69,6 +70,22 @@ export function DetailPane({ repoRoot }: { repoRoot: string }): React.JSX.Elemen
             {detail.parents.length > 1 && <span className="merge-badge">合并提交</span>}
             <button className="link-btn" onClick={() => void copyText(detail.hash)}>
               复制哈希
+            </button>
+            <button
+              className="btn small"
+              disabled={
+                !!tab.op ||
+                !!tab.status?.operationInProgress ||
+                detail.parents.length > 1
+              }
+              title={
+                detail.parents.length > 1
+                  ? '当前版本不支持对包含合并提交的历史进行交互式变基'
+                  : '选择提交范围并重排、压缩或改写提交'
+              }
+              onClick={() => openRebaseDialog(detail.hash)}
+            >
+              交互式变基…
             </button>
           </div>
           {detail.files.length > 0 ? (

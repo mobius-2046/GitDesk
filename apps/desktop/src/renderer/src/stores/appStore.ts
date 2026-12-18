@@ -38,6 +38,8 @@ import type {
   OperationPhase,
   OperationProgress,
   PullMode,
+  RebasePlan,
+  RebaseStep,
   RepoInfo,
   StashEntry,
   StatusReport,
@@ -93,6 +95,10 @@ export interface TabState {
   conflict: ConflictInfo | null;
   conflictLoading: boolean;
   conflictError: string | null;
+  rebaseOpen: boolean;
+  rebasePlan: RebasePlan | null;
+  rebaseLoading: boolean;
+  rebaseError: string | null;
 }
 
 /** Global shell state: the tab strip, welcome screen and open dialog. */
@@ -221,6 +227,10 @@ function createTabState(repo: RepoInfo): TabState {
     conflict: null,
     conflictLoading: false,
     conflictError: null,
+    rebaseOpen: false,
+    rebasePlan: null,
+    rebaseLoading: false,
+    rebaseError: null,
   };
 }
 
@@ -363,6 +373,69 @@ export function openCheatsheet(): void {
 export function closeCheatsheet(): void {
   if (!useAppStore.getState().cheatsheetOpen) return;
   useAppStore.setState({ cheatsheetOpen: false });
+}
+
+let rebaseRequestSeq = 0;
+
+export function openRebaseDialog(hash: string): void {
+  const state = useAppStore.getState();
+  const repoId = state.activeRepoId;
+  const tab = repoId ? state.tabs[repoId] : null;
+  if (!repoId || !tab) return;
+  if (tab.op || tab.status?.operationInProgress) return;
+  const request = ++rebaseRequestSeq;
+  patchTab(repoId, {
+    rebaseOpen: true,
+    rebasePlan: null,
+    rebaseLoading: true,
+    rebaseError: null,
+  });
+  void (async () => {
+    try {
+      const plan = await api<RebasePlan>('getRebasePlan', { repoId, from: hash });
+      if (request !== rebaseRequestSeq) return;
+      const cur = getTab(repoId);
+      if (!cur || !cur.rebaseOpen) return;
+      patchTab(repoId, { rebasePlan: plan, rebaseLoading: false, rebaseError: null });
+    } catch (err) {
+      if (request !== rebaseRequestSeq) return;
+      const cur = getTab(repoId);
+      if (!cur || !cur.rebaseOpen) return;
+      patchTab(repoId, { rebaseLoading: false, rebaseError: errorMessage(err) });
+    }
+  })();
+}
+
+export function closeRebaseDialog(): void {
+  const repoId = activeRepoId();
+  if (!repoId) return;
+  rebaseRequestSeq++;
+  patchTab(repoId, {
+    rebaseOpen: false,
+    rebasePlan: null,
+    rebaseLoading: false,
+    rebaseError: null,
+  });
+}
+
+export function startRebaseFromPlan(plan: RebasePlan, steps: RebaseStep[]): void {
+  const state = useAppStore.getState();
+  const repoId = state.activeRepoId;
+  const tab = repoId ? state.tabs[repoId] : null;
+  if (!repoId || !tab) return;
+  rebaseRequestSeq++;
+  patchTab(repoId, {
+    rebaseOpen: false,
+    rebasePlan: null,
+    rebaseLoading: false,
+    rebaseError: null,
+  });
+  void invokeOp(repoId, 'startRebase', {
+    repoId,
+    from: plan.from,
+    head: plan.head,
+    steps,
+  });
 }
 
 // ------------------------------------------------------------------ startup
@@ -1127,7 +1200,9 @@ function handleOperationEvent(ev: OperationEvent): void {
     case 'done': {
       const cur = getTab(ev.repoId);
       if (!cur) return;
-      const patch: Partial<TabState> = {};
+      // A successful operation means whatever failed earlier is no longer the
+      // current state (for example a rebase conflict resolved by the user).
+      const patch: Partial<TabState> = { error: null };
       if (cur.op && cur.op.opId === ev.opId) patch.op = null;
       if (ev.kind === 'commit') {
         patch.commitMessage = '';

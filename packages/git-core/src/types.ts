@@ -19,7 +19,8 @@ export type OperationKind =
   | 'resolve-conflict'
   | 'continue-operation'
   | 'abort-operation'
-  | 'stash';
+  | 'stash'
+  | 'rebase';
 
 /**
  * Pull strategy used by `pull`:
@@ -204,6 +205,38 @@ export interface DiffResult {
    * applying to changed content. Absent for synthetic untracked diffs.
    */
   fingerprint?: string;
+}
+
+export type RebaseStepAction = 'pick' | 'reword' | 'squash' | 'fixup' | 'drop';
+
+/** One commit in an interactive rebase plan, oldest first. */
+export interface RebasePlanCommit {
+  hash: string;
+  author: string;
+  /** Author date in ISO 8601 form. */
+  date: string;
+  subject: string;
+  /** Full commit message, used to prefill a reword editor. */
+  message: string;
+}
+
+/**
+ * Commits that an interactive rebase starting at `from` will replay.
+ * `base` is the parent of `from`, or null when `from` is the root commit.
+ */
+export interface RebasePlan {
+  from: string;
+  base: string | null;
+  head: string;
+  commits: RebasePlanCommit[];
+}
+
+/** One user-edited step of the interactive rebase todo list. */
+export interface RebaseStep {
+  hash: string;
+  action: RebaseStepAction;
+  /** Replacement message; required for `reword`, ignored otherwise. */
+  message?: string;
 }
 
 /**

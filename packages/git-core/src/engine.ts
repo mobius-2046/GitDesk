@@ -37,6 +37,9 @@ import type {
   OperationPhase,
   OperationProgress,
   PullMode,
+  RebasePlan,
+  RebasePlanCommit,
+  RebaseStep,
   RepoChangeHint,
   RepoInfo,
   StashEntry,
@@ -57,6 +60,7 @@ import { buildHunkPatch } from './parsers/hunkPatch';
 import { parseBranches } from './parsers/branches';
 import { parseCommitFiles } from './parsers/commitFiles';
 import { parseStashList, STASH_FORMAT } from './parsers/stashes';
+import { parseRebasePlanLog, REBASE_PLAN_FORMAT } from './parsers/rebasePlan';
 import { buildGraphCommits } from './graphLayout';
 import { createRepoWatcher, type RepoWatcher } from './watcher';
 import { detectOperationInProgress } from './repoState';
@@ -169,6 +173,21 @@ class GitEngineImpl implements GitEngine {
         );
       case 'getConflict':
         return this.getConflict(requireString(params, 'repoId'), requireString(params, 'path'));
+      case 'getRebasePlan':
+        return this.getRebasePlan(
+          requireString(params, 'repoId'),
+          requireString(params, 'from')
+        );
+      case 'startRebase': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const from = requireHash(requireString(params, 'from'));
+        const head = requireHash(requireString(params, 'head'));
+        const steps = requireRebaseSteps(params);
+        const opId = this.startOperation(ctx, 'rebase', (op) =>
+          this.runInteractiveRebase(ctx, op, from, head, steps)
+        );
+        return { opId };
+      }
       case 'listBranches':
         return this.listBranches(requireString(params, 'repoId'));
       case 'listStashes':
@@ -837,6 +856,172 @@ class GitEngineImpl implements GitEngine {
     };
   }
 
+  private async getRebasePlan(repoId: string, fromRaw: string): Promise<RebasePlan> {
+    const ctx = this.requireRepo(repoId);
+    return this.readRebasePlan(ctx, requireHash(fromRaw));
+  }
+
+  /**
+   * Resolves the commits an interactive rebase starting at `from` would
+   * replay. Merge commits are rejected so the todo list is a simple linear
+   * sequence; root commits use `git rebase -i --root`.
+   */
+  private async readRebasePlan(ctx: RepoContext, fromRaw: string): Promise<RebasePlan> {
+    const fromHint = requireHash(fromRaw);
+    const verified = await this.run(
+      ['rev-parse', '--verify', '--quiet', `${fromHint}^{commit}`],
+      ctx.root,
+      { readOnly: true, timeoutMs: READ_TIMEOUT_MS, okExitCodes: [0, 1] }
+    );
+    if (verified.code !== 0) throw new GitError('找不到开始变基的提交');
+    const from = verified.stdout.trim();
+    const headRes = await this.run(
+      ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'],
+      ctx.root,
+      { readOnly: true, timeoutMs: READ_TIMEOUT_MS, okExitCodes: [0, 1] }
+    );
+    if (headRes.code !== 0) throw new GitError('当前分支还没有提交，无法进行交互式变基');
+    const head = headRes.stdout.trim();
+    const ancestor = await this.run(['merge-base', '--is-ancestor', from, head], ctx.root, {
+      readOnly: true,
+      timeoutMs: READ_TIMEOUT_MS,
+      okExitCodes: [0, 1],
+    });
+    if (ancestor.code !== 0) {
+      throw new GitError('只能从当前历史中的提交开始交互式变基');
+    }
+    const parentRes = await this.run(
+      ['rev-parse', '--verify', '--quiet', `${from}^`],
+      ctx.root,
+      { readOnly: true, timeoutMs: READ_TIMEOUT_MS, okExitCodes: [0, 1] }
+    );
+    const base = parentRes.code === 0 ? parentRes.stdout.trim() : null;
+    const range = base ? `${base}..${head}` : head;
+    const merges = await this.run(['rev-list', '--merges', '--count', range], ctx.root, {
+      readOnly: true,
+      timeoutMs: READ_TIMEOUT_MS,
+    });
+    const mergeCount = Number(merges.stdout.trim() || '0');
+    if (!Number.isFinite(mergeCount) || mergeCount > 0) {
+      throw new GitError('当前版本不支持对包含合并提交的历史进行交互式变基');
+    }
+    const log = await this.run(
+      ['log', '--reverse', '--no-color', `--format=${REBASE_PLAN_FORMAT}`, range],
+      ctx.root,
+      { readOnly: true, timeoutMs: READ_TIMEOUT_MS, maxBytes: 8 * 1024 * 1024 }
+    );
+    if (log.truncated) throw new GitError('提交历史过大，无法生成变基计划');
+    const commits: RebasePlanCommit[] = parseRebasePlanLog(log.stdout);
+    if (commits.length === 0) throw new GitError('没有可以变基的提交');
+    return { from, base, head, commits };
+  }
+
+  private rebaseTempDir(ctx: RepoContext): string {
+    const key = createHash('sha256').update(ctx.repoId).digest('hex').slice(0, 16);
+    return path.join(os.tmpdir(), `gitdesk-rebase-${key}`);
+  }
+
+  private cleanupRebaseTemp(ctx: RepoContext): void {
+    fs.rmSync(this.rebaseTempDir(ctx), { recursive: true, force: true });
+  }
+
+  private async runInteractiveRebase(
+    ctx: RepoContext,
+    op: ActiveOperation,
+    from: string,
+    head: string,
+    steps: RebaseStep[]
+  ): Promise<void> {
+    if (!/^[0-9a-f]{40,64}$/i.test(head)) {
+      throw new GitError('变基计划已失效，请重新打开后重试');
+    }
+    const plan = await this.readRebasePlan(ctx, from);
+    if (plan.head !== head) {
+      throw new GitError('提交历史已变化，请重新打开交互式变基');
+    }
+    if (steps.length !== plan.commits.length) {
+      throw new GitError('变基计划与当前提交历史不一致，请重新打开后重试');
+    }
+    const byHash = new Map(plan.commits.map((c) => [c.hash.toLowerCase(), c]));
+    const seen = new Set<string>();
+    for (const step of steps) {
+      const key = step.hash.toLowerCase();
+      if (!byHash.has(key) || seen.has(key)) {
+        throw new GitError('变基计划与当前提交历史不一致，请重新打开后重试');
+      }
+      seen.add(key);
+    }
+    const kept = steps.filter((s) => s.action !== 'drop');
+    if (kept.length === 0) throw new GitError('至少保留一个提交');
+    if (kept[0].action === 'squash' || kept[0].action === 'fixup') {
+      throw new GitError('第一个提交不能使用 squash 或 fixup');
+    }
+    for (const step of kept) {
+      if (step.action === 'reword' && !(step.message ?? '').trim()) {
+        throw new GitError('reword 提交信息不能为空');
+      }
+    }
+
+    const status = await this.getStatus(ctx.repoId);
+    if (status.operationInProgress) {
+      throw new GitError('当前有进行中的操作，请先继续或中止后再开始交互式变基');
+    }
+    if (status.head.detached) {
+      throw new GitError('分离 HEAD 状态下不支持交互式变基，请先切换到分支');
+    }
+    if (status.files.length > 0) {
+      throw new GitError('请先提交、暂存或储藏所有更改后再开始交互式变基');
+    }
+
+    const tmpDir = this.rebaseTempDir(ctx);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.mkdirSync(tmpDir, { recursive: true });
+    let keepFiles = false;
+    try {
+      const todo: string[] = [];
+      let messageIndex = 0;
+      for (const step of steps) {
+        if (step.action === 'drop') continue;
+        const commit = byHash.get(step.hash.toLowerCase());
+        if (!commit) continue;
+        if (step.action === 'reword') {
+          const message = (step.message ?? '').trim();
+          const file = path.join(tmpDir, `message-${messageIndex++}.txt`);
+          fs.writeFileSync(file, `${message}\n`, 'utf8');
+          todo.push(`pick ${commit.hash}`);
+          todo.push(
+            `exec ${shellQuote(toShellPath(this.gitPath))} commit --amend -F ${shellQuote(
+              toShellPath(file)
+            )}`
+          );
+        } else {
+          todo.push(`${step.action} ${commit.hash}`);
+        }
+      }
+      const todoPath = path.join(tmpDir, 'todo.txt');
+      fs.writeFileSync(todoPath, `${todo.join('\n')}\n`, 'utf8');
+      const args = [
+        'rebase',
+        '-i',
+        '--empty=drop',
+        ...(plan.base ? [plan.base] : ['--root']),
+      ];
+      await this.opRun(ctx, op, args, {
+        GIT_SEQUENCE_EDITOR: 'cp "$GITDESK_REBASE_TODO"',
+        GITDESK_REBASE_TODO: toShellPath(todoPath),
+        GIT_EDITOR: 'true',
+      });
+    } catch (err) {
+      // A conflict stops git with the rebase in progress. Remaining todo lines
+      // (including reword `exec` commands) still point at these message files,
+      // so keep them until a later continue/abort finishes the operation.
+      keepFiles = detectOperationInProgress(ctx.gitDir) === 'rebase';
+      throw err;
+    } finally {
+      if (!keepFiles) this.cleanupRebaseTemp(ctx);
+    }
+  }
+
   // ------------------------------------------------------------ operations
 
   private startOperation(
@@ -964,10 +1149,16 @@ class GitEngineImpl implements GitEngine {
     };
   }
 
-  private opRun(ctx: RepoContext, op: ActiveOperation, args: string[]): Promise<GitRunResult> {
+  private opRun(
+    ctx: RepoContext,
+    op: ActiveOperation,
+    args: string[],
+    env?: Record<string, string>
+  ): Promise<GitRunResult> {
     return this.run(args, ctx.root, {
       signal: op.controller.signal,
       onStderrLine: this.progressHandler(ctx, op),
+      ...(env ? { env } : {}),
     });
   }
 
@@ -1269,12 +1460,14 @@ class GitEngineImpl implements GitEngine {
       throw new GitError('仍有未解决的冲突，请先解决全部冲突');
     }
     await this.opRun(ctx, op, inProgressArgs(current, '--continue'));
+    if (!detectOperationInProgress(ctx.gitDir)) this.cleanupRebaseTemp(ctx);
   }
 
   private async runAbortOperation(ctx: RepoContext, op: ActiveOperation): Promise<void> {
     const current = detectOperationInProgress(ctx.gitDir);
     if (!current) throw new GitError('当前没有进行中的合并、变基、拣选或还原操作');
     await this.opRun(ctx, op, inProgressArgs(current, '--abort'));
+    if (!detectOperationInProgress(ctx.gitDir)) this.cleanupRebaseTemp(ctx);
   }
 
   /** Reads the unmerged index stages (1=base, 2=ours, 3=theirs) for one path. */
@@ -1661,6 +1854,52 @@ function requireHunkSelections(params: Params): HunkSelection[] {
     out.push({ hunk, lines: nums });
   }
   return out;
+}
+
+function requireRebaseSteps(params: Params): RebaseStep[] {
+  const raw = params.steps;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new GitError('参数 steps 必须是非空数组');
+  }
+  const out: RebaseStep[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) {
+      throw new GitError('变基计划格式无效');
+    }
+    const obj = item as Record<string, unknown>;
+    const hash = obj.hash;
+    if (typeof hash !== 'string' || !/^[0-9a-fA-F]{4,64}$/.test(hash)) {
+      throw new GitError('变基提交哈希无效');
+    }
+    const action = obj.action;
+    if (
+      action !== 'pick' &&
+      action !== 'reword' &&
+      action !== 'squash' &&
+      action !== 'fixup' &&
+      action !== 'drop'
+    ) {
+      throw new GitError(`不支持的变基操作：${String(action)}`);
+    }
+    const message = obj.message;
+    if (message !== undefined && typeof message !== 'string') {
+      throw new GitError('参数 message 必须是字符串');
+    }
+    out.push({
+      hash,
+      action,
+      ...(message !== undefined ? { message } : {}),
+    });
+  }
+  return out;
+}
+
+function toShellPath(p: string): string {
+  return p.replace(/\\/g, '/');
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 /** Validates the optional pull strategy; omitting it keeps the safe ff-only default. */
