@@ -241,6 +241,20 @@ class GitEngineImpl implements GitEngine {
         );
         return { opId };
       }
+      case 'discard': {
+        const ctx = this.requireRepo(requireString(params, 'repoId'));
+        const rawPath = requireString(params, 'path');
+        // Untracked directories are reported with a trailing slash by git.
+        const trimmedPath =
+          process.platform === 'win32'
+            ? rawPath.replace(/[\\/]+$/, '')
+            : rawPath.replace(/\/+$/, '');
+        const filePath = this.requireRepoPath(ctx.root, trimmedPath);
+        const opId = this.startOperation(ctx, 'discard', (op) =>
+          this.runDiscard(ctx, op, filePath)
+        );
+        return { opId };
+      }
       case 'stageHunks': {
         const ctx = this.requireRepo(requireString(params, 'repoId'));
         const filePath = this.requireRepoPath(ctx.root, requireString(params, 'path'));
@@ -1181,6 +1195,33 @@ class GitEngineImpl implements GitEngine {
       : // Unborn branch: nothing to reset against; remove from the index only.
         ['rm', '--cached', '-r', '-q', '--', ...paths];
     await this.opRun(ctx, op, args);
+  }
+
+  /**
+   * Discards only the unstaged part of one path. Tracked files are restored
+   * from the index (staged content stays); untracked files or directories are
+   * removed with `git clean`, which never touches ignored paths.
+   */
+  private async runDiscard(
+    ctx: RepoContext,
+    op: ActiveOperation,
+    rel: string
+  ): Promise<void> {
+    const res = await this.run(['status', '--porcelain=v2', '-z', '--', rel], ctx.root, {
+      readOnly: true,
+      timeoutMs: READ_TIMEOUT_MS,
+      signal: op.controller.signal,
+    });
+    const report = parseStatusV2(res.stdout);
+    const file = report.files.find((f) => f.path === rel || f.path === `${rel}/`);
+    if (!file) throw new GitError(`该文件没有未暂存的更改：${rel}`);
+    if (file.conflicted) throw new GitError('冲突文件请在冲突面板中解决');
+    if (file.untracked) {
+      await this.opRun(ctx, op, ['clean', '-f', '-d', '--', rel]);
+      return;
+    }
+    if (!file.unstaged) throw new GitError(`该文件没有未暂存的更改：${rel}`);
+    await this.opRun(ctx, op, ['restore', '--worktree', '--', rel]);
   }
 
   private async runHunkSelection(
